@@ -25,8 +25,8 @@ class FolderFactory extends Factory
             'path' => $name,
             'parent_id' => null,
             'year' => 2026,
-            'program' => 'Summer',
-            'place' => 'SF',
+            'program' => 'Summer Program',
+            'place' => 'Jerusalem',
         ];
     }
 }

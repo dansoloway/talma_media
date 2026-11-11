@@ -24,7 +24,7 @@ it('upserts folders and media then dispatches thumbnail jobs', function () {
 
     $childFolder = new DriveFile;
     $childFolder->setId('folder-2026');
-    $childFolder->setName('2026 Summer SF');
+    $childFolder->setName('2026 Summer Program Jerusalem');
     $childFolder->setMimeType('application/vnd.google-apps.folder');
 
     $photo = new DriveFile;
@@ -79,7 +79,8 @@ it('upserts folders and media then dispatches thumbnail jobs', function () {
     expect($media)->not->toBeNull()
         ->and($media->taken_at_source)->toBe(Media::TAKEN_AT_FILENAME)
         ->and($media->folder?->year)->toBe(2026)
-        ->and($media->folder?->place)->toBe('SF');
+        ->and($media->folder?->place)->toBe('Jerusalem')
+        ->and($media->folder?->program)->toBe('Summer Program');
 
     Queue::assertPushed(GenerateThumbnail::class, fn (GenerateThumbnail $job) => $job->mediaId === $media->id);
 });

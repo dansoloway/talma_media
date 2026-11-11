@@ -16,36 +16,36 @@ beforeEach(function () {
 
 it('accepts taxonomy tags and rejects unknown values', function () {
     $validated = app(AiTagResponseValidator::class)->validate([
-        'caption' => 'Students in a classroom.',
+        'caption' => 'Fellows in a classroom.',
         'visible_text' => 'Welcome',
         'tags' => [
-            ['category' => 'people', 'value' => 'students', 'confidence' => 0.9],
-            ['category' => 'setting', 'value' => 'classroom', 'confidence' => 0.8],
+            ['category' => 'people', 'value' => 'fellows', 'confidence' => 0.9],
+            ['category' => 'environment', 'value' => 'classroom', 'confidence' => 0.8],
             ['category' => 'activity', 'value' => 'not-a-real-tag', 'confidence' => 0.9],
-            ['category' => 'location', 'value' => 'sf', 'confidence' => 0.9],
+            ['category' => 'location', 'value' => 'jerusalem', 'confidence' => 0.9],
         ],
         'new_tag_suggestions' => [
-            ['category' => 'event', 'value' => 'Graduation 2026', 'reason' => 'banner text'],
+            ['category' => 'program', 'value' => 'Chanukah Party', 'reason' => 'banner text'],
         ],
     ]);
 
-    expect($validated['caption'])->toBe('Students in a classroom.')
+    expect($validated['caption'])->toBe('Fellows in a classroom.')
         ->and($validated['tags'])->toHaveCount(2)
-        ->and(collect($validated['tags'])->pluck('value')->all())->toEqualCanonicalizing(['students', 'classroom'])
+        ->and(collect($validated['tags'])->pluck('value')->all())->toEqualCanonicalizing(['fellows', 'classroom'])
         ->and($validated['rejected'])->toHaveCount(2)
         ->and($validated['new_tag_suggestions'])->toHaveCount(1);
 });
 
 it('resolves synonyms to canonical tag values', function () {
     $validated = app(AiTagResponseValidator::class)->validate([
-        'caption' => 'A large group.',
+        'caption' => 'Teacher leading a lesson.',
         'tags' => [
-            ['category' => 'people', 'value' => '20+', 'confidence' => 0.75],
+            ['category' => 'people', 'value' => 'Teachers', 'confidence' => 0.75],
         ],
     ]);
 
     expect($validated['tags'])->toHaveCount(1)
-        ->and($validated['tags'][0]['value'])->toBe('group_20_plus');
+        ->and($validated['tags'][0]['value'])->toBe('israeli_teachers');
 });
 
 it('never overwrites manual or rejected tags when writing AI results', function () {
@@ -57,21 +57,21 @@ it('never overwrites manual or rejected tags when writing AI results', function 
     ]);
 
     $peopleId = TagCategory::query()->where('key', 'people')->value('id');
-    $settingId = TagCategory::query()->where('key', 'setting')->value('id');
+    $environmentId = TagCategory::query()->where('key', 'environment')->value('id');
 
-    $students = Tag::query()
+    $fellows = Tag::query()
         ->where('category_id', $peopleId)
-        ->where('value', 'students')
+        ->where('value', 'fellows')
         ->firstOrFail();
 
     $classroom = Tag::query()
-        ->where('category_id', $settingId)
+        ->where('category_id', $environmentId)
         ->where('value', 'classroom')
         ->firstOrFail();
 
     MediaTag::query()->create([
         'media_id' => $media->id,
-        'tag_id' => $students->id,
+        'tag_id' => $fellows->id,
         'source' => MediaTag::SOURCE_MANUAL,
         'confidence' => 1,
         'status' => MediaTag::STATUS_CONFIRMED,
@@ -88,9 +88,9 @@ it('never overwrites manual or rejected tags when writing AI results', function 
     $validated = app(AiTagResponseValidator::class)->validate([
         'caption' => 'Updated caption',
         'tags' => [
-            ['category' => 'people', 'value' => 'students', 'confidence' => 0.95],
-            ['category' => 'setting', 'value' => 'classroom', 'confidence' => 0.95],
-            ['category' => 'activity', 'value' => 'lesson', 'confidence' => 0.95],
+            ['category' => 'people', 'value' => 'fellows', 'confidence' => 0.95],
+            ['category' => 'environment', 'value' => 'classroom', 'confidence' => 0.95],
+            ['category' => 'activity', 'value' => 'workshop', 'confidence' => 0.95],
         ],
     ]);
 
@@ -98,7 +98,7 @@ it('never overwrites manual or rejected tags when writing AI results', function 
         media: $media,
         validated: $validated,
         raw: ['tags' => []],
-        promptVersion: 'v1',
+        promptVersion: 'v2',
         confidenceThreshold: 0.7,
     );
 
@@ -107,14 +107,14 @@ it('never overwrites manual or rejected tags when writing AI results', function 
     expect($media->caption)->toBe('Updated caption')
         ->and($media->mediaTags()->count())->toBe(3);
 
-    $manual = $media->mediaTags()->where('tag_id', $students->id)->first();
+    $manual = $media->mediaTags()->where('tag_id', $fellows->id)->first();
     $rejected = $media->mediaTags()->where('tag_id', $classroom->id)->first();
-    $lesson = $media->mediaTags()->whereHas('tag', fn ($q) => $q->where('value', 'lesson'))->first();
+    $workshop = $media->mediaTags()->whereHas('tag', fn ($q) => $q->where('value', 'workshop'))->first();
 
     expect($manual?->source)->toBe(MediaTag::SOURCE_MANUAL)
         ->and($rejected?->status)->toBe(MediaTag::STATUS_REJECTED)
-        ->and($lesson?->source)->toBe(MediaTag::SOURCE_AI)
-        ->and($lesson?->status)->toBe(MediaTag::STATUS_CONFIRMED);
+        ->and($workshop?->source)->toBe(MediaTag::SOURCE_AI)
+        ->and($workshop?->status)->toBe(MediaTag::STATUS_CONFIRMED);
 });
 
 it('prunes unprotected AI tags absent from the latest response', function () {
@@ -125,14 +125,14 @@ it('prunes unprotected AI tags absent from the latest response', function () {
         'status' => Media::STATUS_ACTIVE,
     ]);
 
-    $students = Tag::query()->where('value', 'students')->firstOrFail();
+    $fellows = Tag::query()->where('value', 'fellows')->firstOrFail();
     $classroom = Tag::query()->where('value', 'classroom')->firstOrFail();
-    $lesson = Tag::query()->where('value', 'lesson')->firstOrFail();
-    $outdoors = Tag::query()->where('value', 'outdoor')->firstOrFail();
+    $workshop = Tag::query()->where('value', 'workshop')->firstOrFail();
+    $outdoors = Tag::query()->where('value', 'outdoors')->firstOrFail();
 
     MediaTag::query()->create([
         'media_id' => $media->id,
-        'tag_id' => $students->id,
+        'tag_id' => $fellows->id,
         'source' => MediaTag::SOURCE_MANUAL,
         'confidence' => 1,
         'status' => MediaTag::STATUS_CONFIRMED,
@@ -155,10 +155,10 @@ it('prunes unprotected AI tags absent from the latest response', function () {
     ]);
 
     $validated = app(AiTagResponseValidator::class)->validate([
-        'caption' => 'Lesson indoors',
+        'caption' => 'Workshop indoors',
         'tags' => [
-            ['category' => 'people', 'value' => 'students', 'confidence' => 0.5],
-            ['category' => 'activity', 'value' => 'lesson', 'confidence' => 0.9],
+            ['category' => 'people', 'value' => 'fellows', 'confidence' => 0.5],
+            ['category' => 'activity', 'value' => 'workshop', 'confidence' => 0.9],
         ],
     ]);
 
@@ -173,8 +173,8 @@ it('prunes unprotected AI tags absent from the latest response', function () {
     $media->refresh();
     $values = $media->mediaTags()->with('tag')->get()->pluck('tag.value')->all();
 
-    expect($values)->toEqualCanonicalizing(['students', 'lesson'])
-        ->and($media->mediaTags()->where('tag_id', $students->id)->first()?->source)->toBe(MediaTag::SOURCE_MANUAL)
+    expect($values)->toEqualCanonicalizing(['fellows', 'workshop'])
+        ->and($media->mediaTags()->where('tag_id', $fellows->id)->first()?->source)->toBe(MediaTag::SOURCE_MANUAL)
         ->and($media->mediaTags()->where('tag_id', $classroom->id)->exists())->toBeFalse()
         ->and($media->mediaTags()->where('tag_id', $outdoors->id)->exists())->toBeFalse()
         ->and($media->prompt_version)->toBe('v2');

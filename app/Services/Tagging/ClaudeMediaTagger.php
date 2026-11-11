@@ -16,7 +16,10 @@ use RuntimeException;
 
 final class ClaudeMediaTagger
 {
-    public function __construct(private readonly Taxonomy $taxonomy) {}
+    public function __construct(
+        private readonly Taxonomy $taxonomy,
+        private readonly MediaTaggingPrompt $prompt,
+    ) {}
 
     /**
      * @return array{
@@ -30,14 +33,14 @@ final class ClaudeMediaTagger
     public function tag(Media $media, string $imageBytes): array
     {
         $model = (string) config('media.ai.model');
-        $promptVersion = (string) config('media.ai.prompt_version');
+        $promptVersion = $this->prompt->version();
         $provider = (string) config('media.ai.provider', 'anthropic');
         $timeout = (int) config('media.ai.timeout', 90);
 
         $response = Prism::structured()
             ->using($this->providerEnum($provider), $model)
             ->withSchema($this->schema())
-            ->withSystemPrompt($this->systemPrompt())
+            ->withSystemPrompt($this->prompt->systemPrompt($promptVersion))
             ->withPrompt(
                 $this->userPrompt($media),
                 [Image::fromRawContent($imageBytes, 'image/jpeg')->as('photo.jpg')],
@@ -110,25 +113,6 @@ final class ClaudeMediaTagger
             ],
             requiredFields: ['caption', 'tags'],
         );
-    }
-
-    private function systemPrompt(): string
-    {
-        return <<<'PROMPT'
-You tag photos for TALMA, an education nonprofit. Return structured JSON only.
-
-Privacy rules (mandatory):
-- Describe roles and groups only (students, teachers, adults, children, group size).
-- Never name or identify individuals.
-- Never invent personal details.
-
-Tagging rules:
-- Choose tag values only from the provided taxonomy.
-- Prefer setting type (classroom, outdoor, etc.) over city/location — location comes from folder/GPS elsewhere.
-- Do not guess program or event names unless clearly visible as text; put uncertain new values in new_tag_suggestions.
-- Confidence under 0.7 means you are unsure.
-- People role tags (students vs teachers) are often uncertain; keep confidence honest.
-PROMPT;
     }
 
     private function userPrompt(Media $media): string

@@ -41,7 +41,10 @@ new #[Title('Gallery')] class extends Component {
     public string $activityTag = '';
 
     #[Url(except: '')]
-    public string $settingTag = '';
+    public string $environmentTag = '';
+
+    #[Url(except: '')]
+    public string $compositionTag = '';
 
     #[Url(except: '')]
     public string $locationTag = '';
@@ -147,7 +150,7 @@ new #[Title('Gallery')] class extends Component {
     {
         $this->reset([
             'search', 'dateFrom', 'dateTo', 'folderId', 'program',
-            'peopleTag', 'activityTag', 'settingTag', 'locationTag',
+            'peopleTag', 'activityTag', 'environmentTag', 'compositionTag', 'locationTag',
             'mediaType', 'tagStatus',
         ]);
         $this->resetPage();
@@ -290,7 +293,8 @@ new #[Title('Gallery')] class extends Component {
             'program' => $this->program,
             'people_tag' => $this->peopleTag,
             'activity_tag' => $this->activityTag,
-            'setting_tag' => $this->settingTag,
+            'environment_tag' => $this->environmentTag,
+            'composition_tag' => $this->compositionTag,
             'location_tag' => $this->locationTag,
             'media_type' => $this->mediaType,
             'tag_status' => $this->tagStatus,
@@ -383,7 +387,8 @@ new #[Title('Gallery')] class extends Component {
         @foreach ([
             'peopleTag' => ['people', __('People')],
             'activityTag' => ['activity', __('Activity')],
-            'settingTag' => ['setting', __('Setting')],
+            'environmentTag' => ['environment', __('Environment')],
+            'compositionTag' => ['composition', __('Composition')],
             'locationTag' => ['location', __('Location')],
         ] as $property => [$categoryKey, $label])
             <flux:select wire:model.live="{{ $property }}" :label="$label">

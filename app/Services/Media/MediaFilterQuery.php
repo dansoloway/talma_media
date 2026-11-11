@@ -19,7 +19,8 @@ final class MediaFilterQuery
      *     location_tag?: string|null,
      *     people_tag?: string|null,
      *     activity_tag?: string|null,
-     *     setting_tag?: string|null,
+     *     environment_tag?: string|null,
+     *     composition_tag?: string|null,
      *     media_type?: string|null,
      *     tag_status?: string|null
      * }  $filters
@@ -61,7 +62,13 @@ final class MediaFilterQuery
             $query->whereHas('folder', fn (Builder $q) => $q->where('program', $filters['program']));
         }
 
-        foreach (['people' => 'people_tag', 'activity' => 'activity_tag', 'setting' => 'setting_tag', 'location' => 'location_tag'] as $category => $key) {
+        foreach ([
+            'people' => 'people_tag',
+            'activity' => 'activity_tag',
+            'environment' => 'environment_tag',
+            'composition' => 'composition_tag',
+            'location' => 'location_tag',
+        ] as $category => $key) {
             if (filled($filters[$key] ?? null)) {
                 $value = (string) $filters[$key];
                 $query->whereHas('mediaTags', function (Builder $q) use ($category, $value): void {

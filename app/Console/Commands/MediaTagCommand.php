@@ -7,6 +7,7 @@ namespace App\Console\Commands;
 use App\Jobs\TagMedia;
 use App\Models\Media;
 use App\Models\MediaTag;
+use App\Services\Tagging\TaggingEvaluator;
 use App\Services\Tagging\TaggingPreview;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,8 +15,11 @@ use Illuminate\Database\Eloquent\Builder;
 class MediaTagCommand extends Command
 {
     /**
-     * Tune loop: edit prompt/taxonomy in code, bump MEDIA_AI_PROMPT_VERSION in .env,
-     * then `php artisan media:tag --stale --limit=20` (or `--dry-run --id=` to compare first).
+     * Tune loop:
+     *   1. Edit resources/ai-prompts/media-tagging/{version}.txt + bump MEDIA_AI_PROMPT_VERSION
+     *   2. php artisan media:evaluate-prompt --limit=20
+     *   3. php artisan media:tag --stale --limit=N  (or --dry-run --id= for one photo)
+     *   4. Confirm/reject in the review queue
      */
     protected $signature = 'media:tag
                             {--limit= : Max number of photos to queue}
@@ -27,10 +31,10 @@ class MediaTagCommand extends Command
 
     protected $description = 'Queue AI tagging jobs for photos (untagged, --force, or --stale). Use --dry-run to compare before writing.';
 
-    public function handle(TaggingPreview $taggingPreview): int
+    public function handle(TaggingPreview $taggingPreview, TaggingEvaluator $evaluator): int
     {
         if ($this->option('dry-run')) {
-            return $this->handleDryRun($taggingPreview);
+            return $this->handleDryRun($taggingPreview, $evaluator);
         }
 
         if ($this->option('id')) {
@@ -77,7 +81,7 @@ class MediaTagCommand extends Command
         return self::SUCCESS;
     }
 
-    private function handleDryRun(TaggingPreview $taggingPreview): int
+    private function handleDryRun(TaggingPreview $taggingPreview, TaggingEvaluator $evaluator): int
     {
         $media = $this->resolveDryRunMedia();
 
@@ -139,6 +143,23 @@ class MediaTagCommand extends Command
             })->all(),
         );
 
+        $comparison = $evaluator->compare($media, $validated['tags']);
+        if ($comparison['gold_count'] > 0 || $comparison['rejected_hits'] !== []) {
+            $this->newLine();
+            $this->info(sprintf(
+                'Vs confirmed/manual gold: matched=%d missed=%d extra=%d rejected_hits=%d  P=%s R=%s',
+                count($comparison['matched']),
+                count($comparison['missed']),
+                count($comparison['extra']),
+                count($comparison['rejected_hits']),
+                $comparison['precision'] === null ? '—' : number_format($comparison['precision'] * 100, 1).'%',
+                $comparison['recall'] === null ? '—' : number_format($comparison['recall'] * 100, 1).'%',
+            ));
+        } else {
+            $this->newLine();
+            $this->comment('No confirmed/manual tags on this photo yet — use media:evaluate-prompt after reviewing a sample.');
+        }
+
         if ($validated['new_tag_suggestions'] !== []) {
             $this->newLine();
             $this->warn('New tag suggestions (outside taxonomy):');
@@ -155,6 +176,7 @@ class MediaTagCommand extends Command
 
         $this->newLine();
         $this->comment('No changes were written. Re-run without --dry-run to apply.');
+        $this->comment('Batch score: php artisan media:evaluate-prompt --limit=20');
 
         return self::SUCCESS;
     }

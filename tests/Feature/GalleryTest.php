@@ -39,7 +39,7 @@ it('shows media in the gallery for authenticated staff', function () {
 it('lets staff confirm and reject tags from the gallery', function () {
     $user = User::factory()->create();
     $media = Media::factory()->create();
-    $tag = Tag::query()->where('value', 'students')->firstOrFail();
+    $tag = Tag::query()->where('value', 'fellows')->firstOrFail();
 
     $mediaTag = MediaTag::query()->create([
         'media_id' => $media->id,
