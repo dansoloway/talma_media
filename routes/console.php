@@ -11,10 +11,16 @@ Artisan::command('inspire', function () {
 
 /*
 |--------------------------------------------------------------------------
-| Drive change sync — inactive for now
+| Drive change sync + PM intake alerts — inactive for now
 |--------------------------------------------------------------------------
 |
-| Enable after AI tagging is tuned. Until then, run manually:
+| Flow: staff upload → sync indexes + thumbs → email PMs → /intake → AI.
+| When ready:
+| 1. Set MEDIA_PM_ALERT_EMAILS and MEDIA_PM_ALERTS_ENABLED=true
+| 2. Uncomment the schedule below
+| 3. Ensure Laravel Cloud Scheduler + managed queue are on
+|
+| Manual until then:
 |   php artisan media:sync-changes
 |
 | use Illuminate\Support\Facades\Schedule;

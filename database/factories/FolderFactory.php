@@ -27,6 +27,17 @@ class FolderFactory extends Factory
             'year' => 2026,
             'program' => 'Summer Program',
             'place' => 'Jerusalem',
+            'intake_status' => Folder::INTAKE_APPROVED,
+            'intake_approved_at' => now(),
         ];
+    }
+
+    public function pendingIntake(): static
+    {
+        return $this->state(fn (): array => [
+            'intake_status' => Folder::INTAKE_PENDING,
+            'intake_approved_at' => null,
+            'intake_approved_by' => null,
+        ]);
     }
 }

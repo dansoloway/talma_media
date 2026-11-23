@@ -7,9 +7,11 @@ use App\Jobs\TagMedia;
 use App\Models\Folder;
 use App\Models\Media;
 use App\Models\SyncState;
+use App\Notifications\NewFolderMediaReady;
 use App\Services\GoogleDrive\DriveSyncService;
 use App\Services\GoogleDrive\FolderNameHints;
 use App\Services\GoogleDrive\MediaMetadataExtractor;
+use App\Services\Media\FolderIntakeAlerter;
 use Google\Service\Drive;
 use Google\Service\Drive\Change;
 use Google\Service\Drive\ChangeList;
@@ -17,10 +19,21 @@ use Google\Service\Drive\DriveFile;
 use Google\Service\Drive\Resource\Changes;
 use Google\Service\Drive\Resource\Files;
 use Google\Service\Drive\StartPageToken;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
-it('applies Drive changes: add, rename, trash, and queues tagging', function () {
+function makeDriveSyncService(Drive $drive): DriveSyncService
+{
+    return new DriveSyncService(
+        drive: $drive,
+        folderNameHints: new FolderNameHints,
+        metadataExtractor: new MediaMetadataExtractor,
+        folderIntakeAlerter: app(FolderIntakeAlerter::class),
+    );
+}
+
+it('applies Drive changes: add, rename, trash, and defers AI tagging for intake', function () {
     Queue::fake();
     Storage::fake('thumbnails');
     config(['media.thumbnails.disk' => 'thumbnails']);
@@ -102,11 +115,7 @@ it('applies Drive changes: add, rename, trash, and queues tagging', function () 
     $drive->files = $files;
 
     $this->app->instance(Drive::class, $drive);
-    $this->app->instance(DriveSyncService::class, new DriveSyncService(
-        drive: $drive,
-        folderNameHints: new FolderNameHints,
-        metadataExtractor: new MediaMetadataExtractor,
-    ));
+    $this->app->instance(DriveSyncService::class, makeDriveSyncService($drive));
 
     $this->artisan('media:sync-changes', ['--folder' => 'root-drive-id'])
         ->assertSuccessful();
@@ -119,7 +128,120 @@ it('applies Drive changes: add, rename, trash, and queues tagging', function () 
         ->and(SyncState::current()->page_token)->toBe('token-2');
 
     Queue::assertPushed(GenerateThumbnail::class);
+    Queue::assertNotPushed(TagMedia::class);
+
+    $newMedia = Media::query()->where('drive_file_id', 'new-photo')->first();
+    expect($newMedia?->folder?->intake_status)->toBe(Folder::INTAKE_PENDING);
+});
+
+it('queues TagMedia immediately only with --tagging emergency flag', function () {
+    Queue::fake();
+    Storage::fake('thumbnails');
+    config(['media.thumbnails.disk' => 'thumbnails']);
+
+    Folder::factory()->create([
+        'drive_folder_id' => 'root-drive-id',
+        'name' => 'Archive',
+        'path' => 'Archive',
+    ]);
+
+    SyncState::query()->create([
+        'page_token' => 'token-1',
+        'last_run_at' => now()->subHour(),
+    ]);
+
+    $newPhoto = new DriveFile;
+    $newPhoto->setId('force-tag-photo');
+    $newPhoto->setName('fresh.jpg');
+    $newPhoto->setMimeType('image/jpeg');
+    $newPhoto->setParents(['root-drive-id']);
+    $newPhoto->setWebViewLink('https://drive.google.com/file/d/force-tag-photo/view');
+    $newPhoto->setTrashed(false);
+
+    $addChange = new Change;
+    $addChange->setChangeType('file');
+    $addChange->setFileId('force-tag-photo');
+    $addChange->setRemoved(false);
+    $addChange->setFile($newPhoto);
+
+    $list = new ChangeList;
+    $list->setChanges([$addChange]);
+    $list->setNewStartPageToken('token-2');
+
+    $changes = Mockery::mock(Changes::class);
+    $changes->shouldReceive('listChanges')->once()->andReturn($list);
+
+    $drive = Mockery::mock(Drive::class);
+    $drive->changes = $changes;
+    $drive->files = Mockery::mock(Files::class);
+
+    $this->app->instance(Drive::class, $drive);
+    $this->app->instance(DriveSyncService::class, makeDriveSyncService($drive));
+
+    $this->artisan('media:sync-changes', [
+        '--folder' => 'root-drive-id',
+        '--no-thumbnails' => true,
+        '--tagging' => true,
+    ])->assertSuccessful();
+
     Queue::assertPushed(TagMedia::class);
+});
+
+it('emails PMs for folders that received new media when alerts are enabled', function () {
+    Queue::fake();
+    Notification::fake();
+    config([
+        'media.alerts.enabled' => true,
+        'media.alerts.pm_emails' => ['pm@talmaisrael.com'],
+        'media.thumbnails.disk' => 'thumbnails',
+    ]);
+    Storage::fake('thumbnails');
+
+    Folder::factory()->create([
+        'drive_folder_id' => 'root-drive-id',
+        'name' => 'Archive',
+        'path' => 'Archive',
+    ]);
+
+    SyncState::query()->create([
+        'page_token' => 'token-1',
+        'last_run_at' => now()->subHour(),
+    ]);
+
+    $newPhoto = new DriveFile;
+    $newPhoto->setId('alert-photo');
+    $newPhoto->setName('fresh.jpg');
+    $newPhoto->setMimeType('image/jpeg');
+    $newPhoto->setParents(['root-drive-id']);
+    $newPhoto->setWebViewLink('https://drive.google.com/file/d/alert-photo/view');
+    $newPhoto->setTrashed(false);
+
+    $addChange = new Change;
+    $addChange->setChangeType('file');
+    $addChange->setFileId('alert-photo');
+    $addChange->setRemoved(false);
+    $addChange->setFile($newPhoto);
+
+    $list = new ChangeList;
+    $list->setChanges([$addChange]);
+    $list->setNewStartPageToken('token-2');
+
+    $changes = Mockery::mock(Changes::class);
+    $changes->shouldReceive('listChanges')->once()->andReturn($list);
+
+    $drive = Mockery::mock(Drive::class);
+    $drive->changes = $changes;
+    $drive->files = Mockery::mock(Files::class);
+
+    $this->app->instance(Drive::class, $drive);
+    $this->app->instance(DriveSyncService::class, makeDriveSyncService($drive));
+
+    $this->artisan('media:sync-changes', [
+        '--folder' => 'root-drive-id',
+        '--no-thumbnails' => true,
+    ])->assertSuccessful();
+
+    Notification::assertSentOnDemand(NewFolderMediaReady::class);
 });
 
 it('bootstraps a start page token when sync_state has none', function () {
@@ -146,16 +268,11 @@ it('bootstraps a start page token when sync_state has none', function () {
     $drive->files = $files;
 
     $this->app->instance(Drive::class, $drive);
-    $this->app->instance(DriveSyncService::class, new DriveSyncService(
-        drive: $drive,
-        folderNameHints: new FolderNameHints,
-        metadataExtractor: new MediaMetadataExtractor,
-    ));
+    $this->app->instance(DriveSyncService::class, makeDriveSyncService($drive));
 
     $this->artisan('media:sync-changes', [
         '--folder' => 'root-drive-id',
         '--no-thumbnails' => true,
-        '--no-tagging' => true,
     ])->assertSuccessful();
 
     expect(SyncState::current()->page_token)->toBe('fresh-token');

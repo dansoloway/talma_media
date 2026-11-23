@@ -55,6 +55,23 @@ Manual tags and rejected tags are never overwritten on re-tag.
 
 Taxonomy source of truth: `docs/tagging schema - Sheet1.csv` (seeded by `TagTaxonomySeeder`).
 
+## Staff upload + PM intake (intake-first)
+
+AI tagging does **not** run on sync. PMs must confirm folder metadata first so program/location are not lost when Drive names are weak.
+
+1. Staff upload into Drive (ideally folders named `YYYY Program City`).
+2. `media:sync-changes` indexes files, queues thumbnails, marks the folder **intake pending**, and (if enabled) emails PMs.
+3. PM opens `/intake`, confirms year / program / location, clicks **Confirm intake & start AI tagging**.
+4. App applies folder tags and queues `TagMedia` for untagged images.
+5. PM later uses `/review` for AI suggestions; optionally rename the Drive folder for the next drop.
+
+Enable alerts when the schedule is on:
+
+- `MEDIA_PM_ALERTS_ENABLED=true`
+- `MEDIA_PM_ALERT_EMAILS=pm1@talmaisrael.com,...`
+
+Keep alerts/schedule off until you are ready for continuous sync.
+
 5. **Roll out if better**  
    ```bash
    php artisan media:tag --stale --limit=50

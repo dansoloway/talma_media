@@ -78,4 +78,25 @@ return [
         'timeout' => (int) env('MEDIA_AI_TIMEOUT', 90),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Project-manager intake alerts
+    |--------------------------------------------------------------------------
+    |
+    | Intake-first: change sync indexes files + thumbs, then emails PMs.
+    | AI tagging starts only after a PM confirms folder metadata at /intake.
+    | Keep disabled until sync is scheduled and the PM list is set:
+    |   MEDIA_PM_ALERTS_ENABLED=true
+    |   MEDIA_PM_ALERT_EMAILS=pm1@talmaisrael.com,pm2@talmaisrael.com
+    |
+    */
+
+    'alerts' => [
+        'enabled' => (bool) env('MEDIA_PM_ALERTS_ENABLED', false),
+        'pm_emails' => array_values(array_filter(array_map(
+            static fn (string $email): string => trim($email),
+            explode(',', (string) env('MEDIA_PM_ALERT_EMAILS', '')),
+        ))),
+    ],
+
 ];

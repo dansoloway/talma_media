@@ -6,6 +6,7 @@ namespace App\Models;
 
 use Database\Factories\FolderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,9 @@ use Illuminate\Support\Carbon;
  * @property int|null $year
  * @property string|null $program
  * @property string|null $place
+ * @property string $intake_status
+ * @property Carbon|null $intake_approved_at
+ * @property int|null $intake_approved_by
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -32,11 +36,26 @@ use Illuminate\Support\Carbon;
     'year',
     'program',
     'place',
+    'intake_status',
+    'intake_approved_at',
+    'intake_approved_by',
 ])]
 class Folder extends Model
 {
     /** @use HasFactory<FolderFactory> */
     use HasFactory;
+
+    public const INTAKE_PENDING = 'pending';
+
+    public const INTAKE_APPROVED = 'approved';
+
+    protected function casts(): array
+    {
+        return [
+            'year' => 'integer',
+            'intake_approved_at' => 'datetime',
+        ];
+    }
 
     public function parent(): BelongsTo
     {
@@ -51,5 +70,42 @@ class Folder extends Model
     public function media(): HasMany
     {
         return $this->hasMany(Media::class);
+    }
+
+    public function approvedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'intake_approved_by');
+    }
+
+    public function isIntakePending(): bool
+    {
+        return $this->intake_status === self::INTAKE_PENDING;
+    }
+
+    public function isIntakeApproved(): bool
+    {
+        return $this->intake_status === self::INTAKE_APPROVED;
+    }
+
+    public function markIntakePending(): void
+    {
+        if ($this->intake_status === self::INTAKE_PENDING) {
+            return;
+        }
+
+        $this->forceFill([
+            'intake_status' => self::INTAKE_PENDING,
+            'intake_approved_at' => null,
+            'intake_approved_by' => null,
+        ])->save();
+    }
+
+    /**
+     * @param  Builder<Folder>  $query
+     * @return Builder<Folder>
+     */
+    public function scopeIntakePending(Builder $query): Builder
+    {
+        return $query->where('intake_status', self::INTAKE_PENDING);
     }
 }

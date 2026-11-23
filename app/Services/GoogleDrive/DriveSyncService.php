@@ -10,6 +10,7 @@ use App\Models\Folder;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\SyncState;
+use App\Services\Media\FolderIntakeAlerter;
 use Google\Service\Drive;
 use Google\Service\Drive\Change;
 use Google\Service\Drive\DriveFile;
@@ -30,6 +31,7 @@ final class DriveSyncService
         private readonly Drive $drive,
         private readonly FolderNameHints $folderNameHints,
         private readonly MediaMetadataExtractor $metadataExtractor,
+        private readonly FolderIntakeAlerter $folderIntakeAlerter,
     ) {}
 
     /**
@@ -87,7 +89,8 @@ final class DriveSyncService
      *     media_trashed: int,
      *     folders_upserted: int,
      *     thumbnails_dispatched: int,
-     *     tags_dispatched: int
+     *     tags_dispatched: int,
+     *     alerts_dispatched: int
      * }
      */
     public function syncChanges(
@@ -113,7 +116,11 @@ final class DriveSyncService
             'folders_upserted' => 0,
             'thumbnails_dispatched' => 0,
             'tags_dispatched' => 0,
+            'alerts_dispatched' => 0,
         ];
+
+        /** @var array<int, int> $newMediaByFolderId */
+        $newMediaByFolderId = [];
 
         $newStartToken = null;
 
@@ -131,7 +138,14 @@ final class DriveSyncService
             /** @var Change $change */
             foreach ($response->getChanges() ?? [] as $change) {
                 $counts['processed']++;
-                $this->applyChange($change, $rootFolderId, $counts, $dispatchThumbnails, $dispatchTagging);
+                $this->applyChange(
+                    $change,
+                    $rootFolderId,
+                    $counts,
+                    $newMediaByFolderId,
+                    $dispatchThumbnails,
+                    $dispatchTagging,
+                );
             }
 
             if ($response->getNextPageToken()) {
@@ -147,6 +161,8 @@ final class DriveSyncService
             'last_run_at' => now(),
         ])->save();
 
+        $counts['alerts_dispatched'] = $this->folderIntakeAlerter->notifyFoldersWithNewMedia($newMediaByFolderId);
+
         return $counts;
     }
 
@@ -157,13 +173,16 @@ final class DriveSyncService
      *     media_trashed: int,
      *     folders_upserted: int,
      *     thumbnails_dispatched: int,
-     *     tags_dispatched: int
+     *     tags_dispatched: int,
+     *     alerts_dispatched: int
      * }  $counts
+     * @param  array<int, int>  $newMediaByFolderId
      */
     private function applyChange(
         Change $change,
         string $rootFolderId,
         array &$counts,
+        array &$newMediaByFolderId,
         bool $dispatchThumbnails,
         bool $dispatchTagging,
     ): void {
@@ -214,11 +233,18 @@ final class DriveSyncService
         $media = $this->upsertMedia($file, $folder);
         $counts['media_upserted']++;
 
+        if ($isNewOrRestored) {
+            $newMediaByFolderId[$folder->id] = ($newMediaByFolderId[$folder->id] ?? 0) + 1;
+            // Intake-first: new files wait for PM approval before AI tagging.
+            $folder->markIntakePending();
+        }
+
         if ($dispatchThumbnails && $media->isImage() && blank($media->thumb_path)) {
             GenerateThumbnail::dispatch($media->id);
             $counts['thumbnails_dispatched']++;
         }
 
+        // TagMedia only when --tagging is passed (emergency). Normal path: PM intake kickoff.
         if ($dispatchTagging && $media->isImage() && $isNewOrRestored) {
             TagMedia::dispatch($media->id);
             $counts['tags_dispatched']++;
@@ -408,17 +434,36 @@ final class DriveSyncService
     private function upsertFolder(DriveFile $file, ?Folder $parent, string $path): Folder
     {
         $hints = $this->folderNameHints->parse((string) $file->getName());
+        $existing = Folder::query()->where('drive_folder_id', $file->getId())->first();
+
+        $attributes = [
+            'name' => $file->getName(),
+            'path' => $path,
+            'parent_id' => $parent?->id,
+        ];
+
+        if ($existing === null) {
+            $attributes['year'] = $hints['year'];
+            $attributes['program'] = $hints['program'];
+            $attributes['place'] = $hints['place'];
+            $attributes['intake_status'] = Folder::INTAKE_PENDING;
+        } elseif ($existing->isIntakePending()) {
+            // While awaiting PM intake, refresh draft hints from Drive renames.
+            if ($hints['year'] !== null) {
+                $attributes['year'] = $hints['year'];
+            }
+            if ($hints['program'] !== null) {
+                $attributes['program'] = $hints['program'];
+            }
+            if ($hints['place'] !== null) {
+                $attributes['place'] = $hints['place'];
+            }
+        }
+        // Approved folders keep PM-confirmed year/program/place.
 
         return Folder::query()->updateOrCreate(
             ['drive_folder_id' => $file->getId()],
-            [
-                'name' => $file->getName(),
-                'path' => $path,
-                'parent_id' => $parent?->id,
-                'year' => $hints['year'],
-                'program' => $hints['program'],
-                'place' => $hints['place'],
-            ],
+            $attributes,
         );
     }
 

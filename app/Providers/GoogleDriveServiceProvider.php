@@ -8,6 +8,7 @@ use App\Services\GoogleDrive\DriveSyncService;
 use App\Services\GoogleDrive\FolderNameHints;
 use App\Services\GoogleDrive\GoogleDriveClientFactory;
 use App\Services\GoogleDrive\MediaMetadataExtractor;
+use App\Services\Media\FolderIntakeAlerter;
 use Google\Service\Drive;
 use Illuminate\Support\ServiceProvider;
 
@@ -26,6 +27,7 @@ class GoogleDriveServiceProvider extends ServiceProvider
                 drive: $app->make(Drive::class),
                 folderNameHints: $app->make(FolderNameHints::class),
                 metadataExtractor: $app->make(MediaMetadataExtractor::class),
+                folderIntakeAlerter: $app->make(FolderIntakeAlerter::class),
             );
         });
     }

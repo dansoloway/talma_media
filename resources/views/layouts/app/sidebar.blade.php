@@ -15,6 +15,9 @@
                     <flux:sidebar.item icon="photo" :href="route('gallery')" :current="request()->routeIs('gallery')" wire:navigate>
                         {{ __('Gallery') }}
                     </flux:sidebar.item>
+                    <flux:sidebar.item icon="inbox-arrow-down" :href="route('intake')" :current="request()->routeIs('intake')" wire:navigate>
+                        {{ __('Intake') }}
+                    </flux:sidebar.item>
                     <flux:sidebar.item icon="clipboard-document-check" :href="route('review')" :current="request()->routeIs('review')" wire:navigate>
                         {{ __('Review') }}
                     </flux:sidebar.item>

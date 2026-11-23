@@ -8,6 +8,7 @@ use App\Models\Media;
 use App\Services\GoogleDrive\DriveSyncService;
 use App\Services\GoogleDrive\FolderNameHints;
 use App\Services\GoogleDrive\MediaMetadataExtractor;
+use App\Services\Media\FolderIntakeAlerter;
 use Google\Service\Drive;
 use Google\Service\Drive\DriveFile;
 use Google\Service\Drive\FileList;
@@ -66,6 +67,7 @@ it('upserts folders and media then dispatches thumbnail jobs', function () {
         drive: $drive,
         folderNameHints: new FolderNameHints,
         metadataExtractor: new MediaMetadataExtractor,
+        folderIntakeAlerter: app(FolderIntakeAlerter::class),
     ));
 
     $this->artisan('media:sync-full', ['--folder' => 'root-drive-id'])

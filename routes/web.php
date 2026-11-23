@@ -23,6 +23,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::redirect('dashboard', '/gallery')->name('dashboard');
 
     Route::livewire('gallery', 'pages::media.gallery')->name('gallery');
+    Route::livewire('intake', 'pages::media.intake')->name('intake');
     Route::livewire('review', 'pages::media.review')->name('review');
     Route::livewire('admin', 'pages::admin.taxonomy')->name('admin');
 
