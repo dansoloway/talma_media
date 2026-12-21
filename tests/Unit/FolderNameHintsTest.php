@@ -14,11 +14,45 @@ it('parses year, program and place from a folder name', function () {
     ]);
 });
 
-it('prefers Summer Program over bare Summer', function () {
-    $hints = (new FolderNameHints)->parse('2025 Summer Program Ashkelon');
+it('maps SF and FYF aliases and academic years', function () {
+    $parser = new FolderNameHints;
 
-    expect($hints['program'])->toBe('Summer Program')
-        ->and($hints['place'])->toBe('Ashkelon');
+    expect($parser->parse('2024 Summer SF'))->toMatchArray([
+        'year' => 2024,
+        'program' => 'Summer Program',
+        'place' => null,
+    ]);
+
+    expect($parser->parse('2022-23 Full Year FYF'))->toMatchArray([
+        'year' => 2022,
+        'program' => 'FY Program',
+        'place' => null,
+    ]);
+
+    expect($parser->parse('25/26 FY photos - Social'))->toMatchArray([
+        'year' => 2025,
+        'program' => 'FY Program',
+        'place' => null,
+    ]);
+});
+
+it('recognizes real TALMA cities and aliases', function () {
+    $parser = new FolderNameHints;
+
+    expect($parser->parse('2022 SF Nof HaGalil Jonah Simmonds'))->toMatchArray([
+        'year' => 2022,
+        'program' => 'Summer Program',
+        'place' => 'Nof HaGalil',
+    ]);
+
+    expect($parser->parse('JLM Mayor visit 11/05/23'))->toMatchArray([
+        'year' => null,
+        'program' => null,
+        'place' => 'Jerusalem',
+    ]);
+
+    expect($parser->parse('Bnai Ayish from Stacey')['place'])->toBe('Bnai Ayish');
+    expect($parser->parse('2023 Israel Teachers of the Year in NYC')['place'])->toBe('NYC');
 });
 
 it('returns nulls when no hints are present', function () {

@@ -7,30 +7,62 @@ namespace App\Services\GoogleDrive;
 final class FolderNameHints
 {
     /**
-     * Longer phrases first so "Summer Program" wins over a bare "Summer" alias.
+     * Pattern => canonical program label (matching TagTaxonomySeeder).
+     * Longer phrases first so specific names win over short aliases.
      *
-     * @var list<string>
+     * @var array<string, string>
      */
-    private const KNOWN_PROGRAMS = [
-        'Community Activities',
-        'Summer Program',
-        'FY Program',
-        'Ambassadors',
-        'Alumni',
-        'STEM',
-        'Summer',
-        'FY',
+    private const PROGRAM_ALIASES = [
+        'Community Activities' => 'Community Activities',
+        'Summer Fellowship' => 'Summer Program',
+        'Summer Program' => 'Summer Program',
+        'Full Year FYF' => 'FY Program',
+        'FY Program' => 'FY Program',
+        'Full Year' => 'FY Program',
+        'Ambassadors' => 'Ambassadors',
+        'Alumni' => 'Alumni',
+        'STEM' => 'STEM',
+        'Summer' => 'Summer Program',
+        'FYF' => 'FY Program',
+        'SF' => 'Summer Program',
+        'FY' => 'FY Program',
     ];
 
     /**
-     * @var list<string>
+     * Pattern => canonical place label (matching TagTaxonomySeeder).
+     * Longer phrases first.
+     *
+     * @var array<string, string>
      */
-    private const KNOWN_PLACES = [
-        'Jerusalem',
-        'Ashkelon',
-        'Nahariya',
-        'Sderot',
-        'Eilat',
+    private const PLACE_ALIASES = [
+        'Jerusalem East' => 'Jerusalem',
+        'Jerusalem West' => 'Jerusalem',
+        'Mitzpe Ramon' => 'Mitzpe Ramon',
+        "Be'er Sheva" => "Be'er Sheva",
+        'Beer Sheva' => "Be'er Sheva",
+        'Nof HaGalil' => 'Nof HaGalil',
+        'Ben Shemen' => 'Ben Shemen',
+        'Bnai Ayish' => 'Bnai Ayish',
+        'Bnei Ayish' => 'Bnai Ayish',
+        'Kiryat Ata' => 'Kiryat Ata',
+        'Jerusalem' => 'Jerusalem',
+        'Tel Aviv' => 'Tel Aviv',
+        'New York' => 'NYC',
+        'Ashkelon' => 'Ashkelon',
+        'Nahariya' => 'Nahariya',
+        'Merhavim' => 'Merhavim',
+        'Shefayim' => 'Shefayim',
+        'Rehovot' => 'Rehovot',
+        'Ofakim' => 'Ofakim',
+        'Sderot' => 'Sderot',
+        'Kseife' => 'Kseife',
+        'Angola' => 'Angola',
+        'Afula' => 'Afula',
+        'Eilat' => 'Eilat',
+        'Haifa' => 'Haifa',
+        'JLM' => 'Jerusalem',
+        'TLV' => 'Tel Aviv',
+        'NYC' => 'NYC',
     ];
 
     /**
@@ -40,23 +72,20 @@ final class FolderNameHints
      */
     public function parse(string $name): array
     {
-        $year = null;
-        if (preg_match('/\b(20\d{2}|19\d{2})\b/', $name, $matches) === 1) {
-            $year = (int) $matches[1];
-        }
+        $year = $this->parseYear($name);
 
         $place = null;
-        foreach (self::KNOWN_PLACES as $candidate) {
-            if (preg_match('/\b'.preg_quote($candidate, '/').'\b/i', $name) === 1) {
-                $place = $candidate;
+        foreach (self::PLACE_ALIASES as $pattern => $canonical) {
+            if (preg_match('/\b'.preg_quote($pattern, '/').'\b/i', $name) === 1) {
+                $place = $canonical;
                 break;
             }
         }
 
         $program = null;
-        foreach (self::KNOWN_PROGRAMS as $candidate) {
-            if (preg_match('/\b'.preg_quote($candidate, '/').'\b/i', $name) === 1) {
-                $program = $candidate;
+        foreach (self::PROGRAM_ALIASES as $pattern => $canonical) {
+            if (preg_match('/\b'.preg_quote($pattern, '/').'\b/i', $name) === 1) {
+                $program = $canonical;
                 break;
             }
         }
@@ -66,5 +95,23 @@ final class FolderNameHints
             'program' => $program,
             'place' => $place,
         ];
+    }
+
+    private function parseYear(string $name): ?int
+    {
+        if (preg_match('/\b(20\d{2}|19\d{2})\b/', $name, $matches) === 1) {
+            return (int) $matches[1];
+        }
+
+        // Academic-year shorthand like "25/26" -> 2025
+        if (preg_match('/\b(\d{2})\/(\d{2})\b/', $name, $matches) === 1) {
+            $first = (int) $matches[1];
+            $second = (int) $matches[2];
+            if ($second === ($first + 1) % 100) {
+                return 2000 + $first;
+            }
+        }
+
+        return null;
     }
 }

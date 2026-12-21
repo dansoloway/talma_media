@@ -125,7 +125,6 @@ final class ClaudeMediaTagger
             'mime_type' => $media->mime_type,
             'taken_at' => $media->taken_at?->toIso8601String(),
             'taken_at_source' => $media->taken_at_source,
-            'folder_path' => $folder?->path,
             'folder_year' => $folder?->year,
             'folder_program' => $folder?->program,
             'folder_place' => $folder?->place,

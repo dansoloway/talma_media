@@ -434,6 +434,9 @@ final class DriveSyncService
     private function upsertFolder(DriveFile $file, ?Folder $parent, string $path): Folder
     {
         $hints = $this->folderNameHints->parse((string) $file->getName());
+        $resolvedYear = $hints['year'] ?? $parent?->year;
+        $resolvedProgram = $hints['program'] ?? $parent?->program;
+        $resolvedPlace = $hints['place'] ?? $parent?->place;
         $existing = Folder::query()->where('drive_folder_id', $file->getId())->first();
 
         $attributes = [
@@ -443,20 +446,20 @@ final class DriveSyncService
         ];
 
         if ($existing === null) {
-            $attributes['year'] = $hints['year'];
-            $attributes['program'] = $hints['program'];
-            $attributes['place'] = $hints['place'];
+            $attributes['year'] = $resolvedYear;
+            $attributes['program'] = $resolvedProgram;
+            $attributes['place'] = $resolvedPlace;
             $attributes['intake_status'] = Folder::INTAKE_PENDING;
         } elseif ($existing->isIntakePending()) {
-            // While awaiting PM intake, refresh draft hints from Drive renames.
-            if ($hints['year'] !== null) {
-                $attributes['year'] = $hints['year'];
+            // While awaiting PM intake, refresh draft hints from Drive renames and parent inheritance.
+            if ($resolvedYear !== null) {
+                $attributes['year'] = $resolvedYear;
             }
-            if ($hints['program'] !== null) {
-                $attributes['program'] = $hints['program'];
+            if ($resolvedProgram !== null) {
+                $attributes['program'] = $resolvedProgram;
             }
-            if ($hints['place'] !== null) {
-                $attributes['place'] = $hints['place'];
+            if ($resolvedPlace !== null) {
+                $attributes['place'] = $resolvedPlace;
             }
         }
         // Approved folders keep PM-confirmed year/program/place.

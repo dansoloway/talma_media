@@ -86,3 +86,61 @@ it('upserts folders and media then dispatches thumbnail jobs', function () {
 
     Queue::assertPushed(GenerateThumbnail::class, fn (GenerateThumbnail $job) => $job->mediaId === $media->id);
 });
+
+it('inherits year and program from parent folders when subfolder omits them', function () {
+    Queue::fake();
+
+    $root = new DriveFile;
+    $root->setId('root-drive-id');
+    $root->setName('Drive');
+    $root->setMimeType('application/vnd.google-apps.folder');
+
+    $parentFolder = new DriveFile;
+    $parentFolder->setId('folder-2024-sf');
+    $parentFolder->setName('2024 Summer SF');
+    $parentFolder->setMimeType('application/vnd.google-apps.folder');
+
+    $childFolder = new DriveFile;
+    $childFolder->setId('folder-ashkelon');
+    $childFolder->setName('Ashkelon - Oshrat Korkos');
+    $childFolder->setMimeType('application/vnd.google-apps.folder');
+
+    $rootListing = new FileList;
+    $rootListing->setFiles([$parentFolder]);
+
+    $parentListing = new FileList;
+    $parentListing->setFiles([$childFolder]);
+
+    $childListing = new FileList;
+    $childListing->setFiles([]);
+
+    $files = Mockery::mock(Files::class);
+    $files->shouldReceive('get')
+        ->once()
+        ->with('root-drive-id', Mockery::type('array'))
+        ->andReturn($root);
+
+    $files->shouldReceive('listFiles')
+        ->times(3)
+        ->andReturn($rootListing, $parentListing, $childListing);
+
+    $drive = Mockery::mock(Drive::class);
+    $drive->files = $files;
+
+    $this->app->instance(Drive::class, $drive);
+    $this->app->instance(DriveSyncService::class, new DriveSyncService(
+        drive: $drive,
+        folderNameHints: new FolderNameHints,
+        metadataExtractor: new MediaMetadataExtractor,
+        folderIntakeAlerter: app(FolderIntakeAlerter::class),
+    ));
+
+    $this->artisan('media:sync-full', ['--folder' => 'root-drive-id', '--no-thumbnails' => true])
+        ->assertSuccessful();
+
+    $child = Folder::query()->where('drive_folder_id', 'folder-ashkelon')->firstOrFail();
+
+    expect($child->year)->toBe(2024)
+        ->and($child->program)->toBe('Summer Program')
+        ->and($child->place)->toBe('Ashkelon');
+});
