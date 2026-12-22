@@ -61,3 +61,15 @@ it('does not overwrite manual or rejected tags', function () {
     expect(MediaTag::query()->where('media_id', $photo->id)->where('tag_id', $program)->value('status'))
         ->toBe(MediaTag::STATUS_REJECTED);
 });
+
+it('tags Bnai Ayish files with both the program and the location', function () {
+    $folder = Folder::factory()->create(['program' => 'Bnai Ayish', 'place' => 'Bnai Ayish']);
+    $photo = Media::factory()->create(['folder_id' => $folder->id]);
+
+    $this->artisan('media:apply-folder-tags')->assertSuccessful();
+
+    $categories = MediaTag::query()->with('tag.category')->where('media_id', $photo->id)->get()
+        ->map(fn (MediaTag $mediaTag): string => $mediaTag->tag->category->key.':'.$mediaTag->tag->value);
+
+    expect($categories->all())->toEqualCanonicalizing(['program:bnai_ayish', 'location:bnai_ayish']);
+});

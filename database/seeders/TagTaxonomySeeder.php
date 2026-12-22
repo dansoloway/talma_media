@@ -92,6 +92,7 @@ class TagTaxonomySeeder extends Seeder
                     ['value' => 'alumni', 'label_en' => 'Alumni', 'label_he' => 'בוגרים', 'synonyms' => ['Alumni', 'Alumni Events']],
                     ['value' => 'ambassadors', 'label_en' => 'Ambassadors', 'label_he' => 'שגרירים', 'synonyms' => ['Ambassadors']],
                     ['value' => 'community_activities', 'label_en' => 'Community Activities', 'label_he' => 'פעילויות קהילה', 'synonyms' => ['Community Activities', 'Community']],
+                    ['value' => 'bnai_ayish', 'label_en' => 'Bnai Ayish', 'label_he' => 'בני עי״ש', 'synonyms' => ['Bnai Ayish', 'Bnei Ayish']],
                 ],
             ],
             [
@@ -106,8 +107,7 @@ class TagTaxonomySeeder extends Seeder
                     ['value' => 'full_year_apartment_photos', 'label_en' => 'Full Year Apartment Photos', 'label_he' => 'תמונות דירות תוכנית שנתית', 'synonyms' => ['Full Year Apartment Photos']],
                     ['value' => 'purim', 'label_en' => 'Purim', 'label_he' => 'פורים', 'synonyms' => ['Purim', 'Purim Event']],
                     ['value' => 'talma_growth_week', 'label_en' => 'TALMA Growth Week', 'label_he' => 'שבוע צמיחה טלמ״א', 'synonyms' => ['TALMA Growth Week']],
-                    ['value' => 'teacher_of_the_state', 'label_en' => 'Teacher of the State', 'label_he' => 'המורה של המדינה', 'synonyms' => ['Teacher of the State']],
-                    ['value' => 'teacher_of_the_year', 'label_en' => 'Teacher of the Year', 'label_he' => 'מורה השנה', 'synonyms' => ['Teacher of the Year']],
+                    ['value' => 'teacher_of_the_state', 'label_en' => 'Teacher of the State', 'label_he' => 'המורה של המדינה', 'synonyms' => ['Teacher of the State', 'Teachers of the State', 'Teacher of the Year', 'Teachers of the Year']],
                     ['value' => 'team_headshots', 'label_en' => 'Team Headshots', 'label_he' => 'תמונות פרופיל צוות', 'synonyms' => ['Team Headshots']],
                     ['value' => 'wzo_conference_2026', 'label_en' => 'WZO Conference 2026', 'label_he' => 'כנס ההסתדרות הציונית 2026', 'synonyms' => ['WZO Conference 2026', 'WZO Conference']],
                 ],

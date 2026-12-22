@@ -13,6 +13,9 @@ final class FolderNameHints
      * @var array<string, string>
      */
     private const PROGRAM_ALIASES = [
+        // Bnai Ayish is both a program and a place.
+        'Bnai Ayish' => 'Bnai Ayish',
+        'Bnei Ayish' => 'Bnai Ayish',
         'Community Activities' => 'Community Activities',
         'Summer Fellowship' => 'Summer Program',
         'Summer Program' => 'Summer Program',

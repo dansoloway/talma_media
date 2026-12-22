@@ -55,6 +55,13 @@ it('recognizes real TALMA cities and aliases', function () {
     expect($parser->parse('2023 Israel Teachers of the Year in NYC')['place'])->toBe('NYC');
 });
 
+it('treats Bnai Ayish as both a program and a place', function (string $name) {
+    expect((new FolderNameHints)->parse($name))->toMatchArray([
+        'program' => 'Bnai Ayish',
+        'place' => 'Bnai Ayish',
+    ]);
+})->with(['2021 Bnai Ayish', '2022 Bnei Ayish']);
+
 it('returns nulls when no hints are present', function () {
     $hints = (new FolderNameHints)->parse('Misc dumps');
 

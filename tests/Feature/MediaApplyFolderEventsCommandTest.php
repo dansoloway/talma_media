@@ -6,6 +6,7 @@ use App\Models\Folder;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\Tag;
+use App\Models\TagCategory;
 use Database\Seeders\TagTaxonomySeeder;
 
 beforeEach(function () {
@@ -67,4 +68,31 @@ it('leaves rejected event tags alone', function () {
     $this->artisan('media:apply-folder-events', ['--file' => $csv])->assertSuccessful();
 
     expect(MediaTag::query()->where('media_id', $photo->id)->first()?->status)->toBe(MediaTag::STATUS_REJECTED);
+});
+
+it('replaces old Teacher of the Year tags with Teacher of the State', function () {
+    $category = TagCategory::query()->where('key', 'event')->firstOrFail();
+    $oldTag = Tag::query()->create([
+        'category_id' => $category->id,
+        'value' => 'teacher_of_the_year',
+        'label_en' => 'Teacher of the Year',
+        'label_he' => 'מורה השנה',
+    ]);
+    $folder = Folder::factory()->create();
+    $photo = Media::factory()->create(['folder_id' => $folder->id]);
+    MediaTag::query()->create([
+        'media_id' => $photo->id,
+        'tag_id' => $oldTag->id,
+        'source' => MediaTag::SOURCE_FOLDER,
+        'confidence' => 1.0,
+        'status' => MediaTag::STATUS_CONFIRMED,
+    ]);
+
+    $this->seed(TagTaxonomySeeder::class);
+    $csv = writeEventsCsv("{$folder->id},{$folder->path},Teacher of the Year\n");
+    $this->artisan('media:apply-folder-events', ['--file' => $csv])->assertSuccessful();
+
+    $values = MediaTag::query()->with('tag')->where('media_id', $photo->id)->get()->pluck('tag.value');
+
+    expect($values->all())->toBe(['teacher_of_the_state']);
 });
