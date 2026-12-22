@@ -194,3 +194,21 @@ it('supports folderId deep-link filtering and clearing', function () {
         ->assertSet('folderId', '')
         ->assertSee('in-b.jpg');
 });
+
+it('defaults to photos only and lets staff toggle videos or all media', function () {
+    $user = User::factory()->create();
+    Media::factory()->create(['name' => 'photo.jpg', 'mime_type' => 'image/jpeg']);
+    Media::factory()->create(['name' => 'clip.mp4', 'mime_type' => 'video/mp4']);
+
+    Livewire::actingAs($user)
+        ->test('pages::media.gallery')
+        ->assertSet('mediaType', 'image')
+        ->assertSee('photo.jpg')
+        ->assertDontSee('clip.mp4')
+        ->set('mediaType', 'video')
+        ->assertSee('clip.mp4')
+        ->assertDontSee('photo.jpg')
+        ->set('mediaType', '')
+        ->assertSee('photo.jpg')
+        ->assertSee('clip.mp4');
+});

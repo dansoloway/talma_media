@@ -55,8 +55,8 @@ new #[Title('Gallery')] class extends Component {
     #[Url(except: '')]
     public string $marketingThemesTag = '';
 
-    #[Url(except: '')]
-    public string $mediaType = '';
+    #[Url(except: 'image')]
+    public string $mediaType = 'image';
 
     #[Url(except: '')]
     public string $tagStatus = '';
@@ -421,12 +421,6 @@ new #[Title('Gallery')] class extends Component {
             <flux:input type="date" wire:model.live="dateTo" :label="__('To')" />
         </div>
 
-        <flux:select wire:model.live="mediaType" :label="__('Media type')">
-            <flux:select.option value="">{{ __('Photos & videos') }}</flux:select.option>
-            <flux:select.option value="image">{{ __('Photos') }}</flux:select.option>
-            <flux:select.option value="video">{{ __('Videos') }}</flux:select.option>
-        </flux:select>
-
         <flux:select wire:model.live="tagStatus" :label="__('Tag status')">
             <flux:select.option value="">{{ __('Any status') }}</flux:select.option>
             <flux:select.option value="suggested">{{ __('Has AI suggestions') }}</flux:select.option>
@@ -452,18 +446,40 @@ new #[Title('Gallery')] class extends Component {
 
     <div class="min-w-0 flex-1 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <flux:heading size="xl">{{ __('Gallery') }}</flux:heading>
-                <div class="mt-1 flex flex-wrap items-center gap-2">
-                    <flux:text>{{ __(':count items', ['count' => $this->mediaItems->total()]) }}</flux:text>
-                    @if ($this->activeFolder)
-                        <span class="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
-                            {{ __('Folder') }}: {{ $this->activeFolder->path ?? $this->activeFolder->name }}
-                            <button type="button" wire:click="clearFolderFilter" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-white" aria-label="{{ __('Clear folder filter') }}">
-                                ×
-                            </button>
-                        </span>
-                    @endif
+            <div class="flex flex-wrap items-center gap-4">
+                <div>
+                    <flux:heading size="xl">{{ __('Gallery') }}</flux:heading>
+                    <div class="mt-1 flex flex-wrap items-center gap-2">
+                        <flux:text>{{ __(':count items', ['count' => $this->mediaItems->total()]) }}</flux:text>
+                        @if ($this->activeFolder)
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                                {{ __('Folder') }}: {{ $this->activeFolder->path ?? $this->activeFolder->name }}
+                                <button type="button" wire:click="clearFolderFilter" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-white" aria-label="{{ __('Clear folder filter') }}">
+                                    ×
+                                </button>
+                            </span>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="inline-flex rounded-lg border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-700 dark:bg-zinc-900" role="group" aria-label="{{ __('Media type') }}">
+                    @foreach ([
+                        'image' => __('Photos'),
+                        'video' => __('Videos'),
+                        '' => __('All'),
+                    ] as $typeValue => $typeLabel)
+                        <button
+                            type="button"
+                            wire:click="$set('mediaType', '{{ $typeValue }}')"
+                            @class([
+                                'rounded-md px-3 py-1.5 text-xs font-medium transition',
+                                'bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white' => $mediaType === $typeValue,
+                                'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white' => $mediaType !== $typeValue,
+                            ])
+                        >
+                            {{ $typeLabel }}
+                        </button>
+                    @endforeach
                 </div>
             </div>
 
