@@ -35,6 +35,9 @@ new #[Title('Gallery')] class extends Component {
     public string $program = '';
 
     #[Url(except: '')]
+    public string $eventTag = '';
+
+    #[Url(except: '')]
     public string $peopleTag = '';
 
     #[Url(except: '')]
@@ -48,6 +51,9 @@ new #[Title('Gallery')] class extends Component {
 
     #[Url(except: '')]
     public string $locationTag = '';
+
+    #[Url(except: '')]
+    public string $marketingThemesTag = '';
 
     #[Url(except: '')]
     public string $mediaType = '';
@@ -110,6 +116,12 @@ new #[Title('Gallery')] class extends Component {
         $this->perPage = 24;
     }
 
+    public function updatedEventTag(): void
+    {
+        $this->resetPage();
+        $this->perPage = 24;
+    }
+
     public function updatedPeopleTag(): void
     {
         $this->resetPage();
@@ -122,13 +134,25 @@ new #[Title('Gallery')] class extends Component {
         $this->perPage = 24;
     }
 
-    public function updatedSettingTag(): void
+    public function updatedEnvironmentTag(): void
+    {
+        $this->resetPage();
+        $this->perPage = 24;
+    }
+
+    public function updatedCompositionTag(): void
     {
         $this->resetPage();
         $this->perPage = 24;
     }
 
     public function updatedLocationTag(): void
+    {
+        $this->resetPage();
+        $this->perPage = 24;
+    }
+
+    public function updatedMarketingThemesTag(): void
     {
         $this->resetPage();
         $this->perPage = 24;
@@ -146,12 +170,19 @@ new #[Title('Gallery')] class extends Component {
         $this->perPage = 24;
     }
 
+    public function clearFolderFilter(): void
+    {
+        $this->folderId = '';
+        $this->resetPage();
+        $this->perPage = 24;
+    }
+
     public function clearFilters(): void
     {
         $this->reset([
-            'search', 'dateFrom', 'dateTo', 'folderId', 'program',
+            'search', 'dateFrom', 'dateTo', 'folderId', 'program', 'eventTag',
             'peopleTag', 'activityTag', 'environmentTag', 'compositionTag', 'locationTag',
-            'mediaType', 'tagStatus',
+            'marketingThemesTag', 'mediaType', 'tagStatus',
         ]);
         $this->resetPage();
         $this->perPage = 24;
@@ -291,11 +322,13 @@ new #[Title('Gallery')] class extends Component {
             'date_to' => $this->dateTo,
             'folder_id' => $this->folderId,
             'program' => $this->program,
+            'event_tag' => $this->eventTag,
             'people_tag' => $this->peopleTag,
             'activity_tag' => $this->activityTag,
             'environment_tag' => $this->environmentTag,
             'composition_tag' => $this->compositionTag,
             'location_tag' => $this->locationTag,
+            'marketing_themes_tag' => $this->marketingThemesTag,
             'media_type' => $this->mediaType,
             'tag_status' => $this->tagStatus,
         ])->paginate($this->perPage);
@@ -330,13 +363,13 @@ new #[Title('Gallery')] class extends Component {
     }
 
     #[Computed]
-    public function programs()
+    public function activeFolder(): ?Folder
     {
-        return Folder::query()
-            ->whereNotNull('program')
-            ->distinct()
-            ->orderBy('program')
-            ->pluck('program');
+        if ($this->folderId === '') {
+            return null;
+        }
+
+        return Folder::query()->find((int) $this->folderId);
     }
 
     #[Computed]
@@ -365,31 +398,15 @@ new #[Title('Gallery')] class extends Component {
 
         <flux:input wire:model.live.debounce.400ms="search" :label="__('Search')" placeholder="{{ __('Caption, filename, tags…') }}" />
 
-        <div class="grid grid-cols-2 gap-3">
-            <flux:input type="date" wire:model.live="dateFrom" :label="__('From')" />
-            <flux:input type="date" wire:model.live="dateTo" :label="__('To')" />
-        </div>
-
-        <flux:select wire:model.live="folderId" :label="__('Folder')">
-            <flux:select.option value="">{{ __('Any folder') }}</flux:select.option>
-            @foreach ($this->folders as $folder)
-                <flux:select.option value="{{ $folder->id }}">{{ $folder->path ?? $folder->name }}</flux:select.option>
-            @endforeach
-        </flux:select>
-
-        <flux:select wire:model.live="program" :label="__('Program')">
-            <flux:select.option value="">{{ __('Any program') }}</flux:select.option>
-            @foreach ($this->programs as $programOption)
-                <flux:select.option value="{{ $programOption }}">{{ $programOption }}</flux:select.option>
-            @endforeach
-        </flux:select>
-
         @foreach ([
+            'program' => ['program', __('Program')],
+            'eventTag' => ['event', __('Event')],
+            'locationTag' => ['location', __('Location')],
             'peopleTag' => ['people', __('People')],
             'activityTag' => ['activity', __('Activity')],
             'environmentTag' => ['environment', __('Environment')],
             'compositionTag' => ['composition', __('Composition')],
-            'locationTag' => ['location', __('Location')],
+            'marketingThemesTag' => ['marketing_themes', __('Marketing themes')],
         ] as $property => [$categoryKey, $label])
             <flux:select wire:model.live="{{ $property }}" :label="$label">
                 <flux:select.option value="">{{ __('Any') }}</flux:select.option>
@@ -398,6 +415,11 @@ new #[Title('Gallery')] class extends Component {
                 @endforeach
             </flux:select>
         @endforeach
+
+        <div class="grid grid-cols-2 gap-3">
+            <flux:input type="date" wire:model.live="dateFrom" :label="__('From')" />
+            <flux:input type="date" wire:model.live="dateTo" :label="__('To')" />
+        </div>
 
         <flux:select wire:model.live="mediaType" :label="__('Media type')">
             <flux:select.option value="">{{ __('Photos & videos') }}</flux:select.option>
@@ -412,13 +434,37 @@ new #[Title('Gallery')] class extends Component {
             <flux:select.option value="untagged">{{ __('Untagged') }}</flux:select.option>
             <flux:select.option value="stale">{{ __('Outdated / untagged AI') }}</flux:select.option>
         </flux:select>
+
+        <details class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" @if ($folderId !== '') open @endif>
+            <summary class="cursor-pointer text-sm font-medium text-zinc-600 dark:text-zinc-300">
+                {{ __('More / Drive folder') }}
+            </summary>
+            <div class="mt-3">
+                <flux:select wire:model.live="folderId" :label="__('Drive folder')">
+                    <flux:select.option value="">{{ __('Any folder') }}</flux:select.option>
+                    @foreach ($this->folders as $folder)
+                        <flux:select.option value="{{ $folder->id }}">{{ $folder->path ?? $folder->name }}</flux:select.option>
+                    @endforeach
+                </flux:select>
+            </div>
+        </details>
     </aside>
 
     <div class="min-w-0 flex-1 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <flux:heading size="xl">{{ __('Gallery') }}</flux:heading>
-                <flux:text class="mt-1">{{ __(':count items', ['count' => $this->mediaItems->total()]) }}</flux:text>
+                <div class="mt-1 flex flex-wrap items-center gap-2">
+                    <flux:text>{{ __(':count items', ['count' => $this->mediaItems->total()]) }}</flux:text>
+                    @if ($this->activeFolder)
+                        <span class="inline-flex items-center gap-1.5 rounded-full bg-zinc-100 px-2.5 py-0.5 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
+                            {{ __('Folder') }}: {{ $this->activeFolder->path ?? $this->activeFolder->name }}
+                            <button type="button" wire:click="clearFolderFilter" class="text-zinc-500 hover:text-zinc-900 dark:hover:text-white" aria-label="{{ __('Clear folder filter') }}">
+                                ×
+                            </button>
+                        </span>
+                    @endif
+                </div>
             </div>
 
             @if (count($selectedIds) > 0)
@@ -465,14 +511,21 @@ new #[Title('Gallery')] class extends Component {
                                 </div>
                             @endif
                         </div>
-                        <div class="space-y-1 p-3">
+                        <div class="space-y-1.5 p-3">
                             <div class="truncate text-sm font-medium">{{ $item->name }}</div>
                             <div class="truncate text-xs text-zinc-500">
                                 {{ $item->taken_at?->toFormattedDateString() ?? __('No date') }}
-                                @if ($item->folder?->place)
-                                    · {{ $item->folder->place }}
-                                @endif
                             </div>
+                            @php($cardTags = $item->mediaTags->filter(fn ($mt) => in_array($mt->status, [\App\Models\MediaTag::STATUS_CONFIRMED, \App\Models\MediaTag::STATUS_SUGGESTED], true) && in_array($mt->tag?->category?->key, ['program', 'event', 'location'], true)))
+                            @if ($cardTags->isNotEmpty())
+                                <div class="flex flex-wrap gap-1 pt-0.5">
+                                    @foreach ($cardTags->take(3) as $cardTag)
+                                        <span class="inline-block rounded bg-zinc-200/80 px-1.5 py-0.5 text-[11px] font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                            {{ $cardTag->tag->label_en }}
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
                         </div>
                     </button>
                 </div>

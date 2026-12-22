@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Jobs\TagMedia;
+use App\Models\Folder;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\Tag;
@@ -122,4 +123,74 @@ it('filters outdated and untagged AI photos', function () {
         ->assertSee('stale.jpg')
         ->assertSee('untagged.jpg')
         ->assertDontSee('current.jpg');
+});
+
+it('filters by program via media_tags regardless of folder program', function () {
+    $user = User::factory()->create();
+    $untaggedFolder = Folder::factory()->create(['program' => null]);
+    $summerFolder = Folder::factory()->create(['program' => 'Summer Program']);
+
+    $taggedPhoto = Media::factory()->create([
+        'name' => 'tagged-summer.jpg',
+        'folder_id' => $untaggedFolder->id,
+    ]);
+    $folderOnlyPhoto = Media::factory()->create([
+        'name' => 'folder-only.jpg',
+        'folder_id' => $summerFolder->id,
+    ]);
+
+    $summerTag = Tag::query()->where('value', 'summer_program')->firstOrFail();
+    MediaTag::query()->create([
+        'media_id' => $taggedPhoto->id,
+        'tag_id' => $summerTag->id,
+        'source' => MediaTag::SOURCE_MANUAL,
+        'confidence' => 1.0,
+        'status' => MediaTag::STATUS_CONFIRMED,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test('pages::media.gallery')
+        ->set('program', 'summer_program')
+        ->assertSee('tagged-summer.jpg')
+        ->assertDontSee('folder-only.jpg');
+});
+
+it('filters by event tag', function () {
+    $user = User::factory()->create();
+    $gradPhoto = Media::factory()->create(['name' => 'graduation-stage.jpg']);
+    $otherPhoto = Media::factory()->create(['name' => 'regular-class.jpg']);
+
+    $graduationTag = Tag::query()->where('value', 'graduation')->firstOrFail();
+    MediaTag::query()->create([
+        'media_id' => $gradPhoto->id,
+        'tag_id' => $graduationTag->id,
+        'source' => MediaTag::SOURCE_MANUAL,
+        'confidence' => 1.0,
+        'status' => MediaTag::STATUS_CONFIRMED,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test('pages::media.gallery')
+        ->set('eventTag', 'graduation')
+        ->assertSee('graduation-stage.jpg')
+        ->assertDontSee('regular-class.jpg');
+});
+
+it('supports folderId deep-link filtering and clearing', function () {
+    $user = User::factory()->create();
+    $folderA = Folder::factory()->create(['name' => 'Folder A', 'path' => 'Archive/Folder A']);
+    $folderB = Folder::factory()->create(['name' => 'Folder B', 'path' => 'Archive/Folder B']);
+
+    Media::factory()->create(['name' => 'in-a.jpg', 'folder_id' => $folderA->id]);
+    Media::factory()->create(['name' => 'in-b.jpg', 'folder_id' => $folderB->id]);
+
+    Livewire::actingAs($user)
+        ->withQueryParams(['folderId' => (string) $folderA->id])
+        ->test('pages::media.gallery')
+        ->assertSee('in-a.jpg')
+        ->assertSee('Archive/Folder A')
+        ->assertDontSee('in-b.jpg')
+        ->call('clearFolderFilter')
+        ->assertSet('folderId', '')
+        ->assertSee('in-b.jpg');
 });

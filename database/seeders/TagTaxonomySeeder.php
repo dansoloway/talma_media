@@ -95,6 +95,23 @@ class TagTaxonomySeeder extends Seeder
                 ],
             ],
             [
+                'key' => 'event',
+                'label_en' => 'Event',
+                'label_he' => 'אירוע',
+                'multi' => true,
+                'ai_enabled' => false,
+                'tags' => [
+                    ['value' => 'orientation', 'label_en' => 'Orientation', 'label_he' => 'הכשרה ופתיחה', 'synonyms' => ['Orientation']],
+                    ['value' => 'opening_ceremony', 'label_en' => 'Opening Ceremony', 'label_he' => 'טקס פתיחה', 'synonyms' => ['Opening Ceremony']],
+                    ['value' => 'graduation', 'label_en' => 'Graduation', 'label_he' => 'טקס סיום', 'synonyms' => ['Graduation', 'Closing Ceremony']],
+                    ['value' => 'conference', 'label_en' => 'Conference', 'label_he' => 'כנס', 'synonyms' => ['Conference']],
+                    ['value' => 'gala', 'label_en' => 'Gala / Fundraiser', 'label_he' => 'גאלה / גיוס משאבים', 'synonyms' => ['Gala', 'Fundraiser']],
+                    ['value' => 'community_day', 'label_en' => 'Community Day', 'label_he' => 'יום קהילה', 'synonyms' => ['Community Day']],
+                    ['value' => 'holiday_celebration', 'label_en' => 'Holiday Celebration', 'label_he' => 'חגיגת חג', 'synonyms' => ['Holiday', 'Holiday Celebration']],
+                    ['value' => 'site_visit', 'label_en' => 'Site Visit', 'label_he' => 'ביקור בשטח', 'synonyms' => ['Site Visit', 'Donor Visit']],
+                ],
+            ],
+            [
                 'key' => 'location',
                 'label_en' => 'Location',
                 'label_he' => 'מיקום',

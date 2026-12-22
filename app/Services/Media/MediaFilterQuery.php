@@ -16,11 +16,13 @@ final class MediaFilterQuery
      *     date_to?: string|null,
      *     folder_id?: int|string|null,
      *     program?: string|null,
+     *     event_tag?: string|null,
      *     location_tag?: string|null,
      *     people_tag?: string|null,
      *     activity_tag?: string|null,
      *     environment_tag?: string|null,
      *     composition_tag?: string|null,
+     *     marketing_themes_tag?: string|null,
      *     media_type?: string|null,
      *     tag_status?: string|null
      * }  $filters
@@ -58,16 +60,15 @@ final class MediaFilterQuery
             $query->where('folder_id', (int) $filters['folder_id']);
         }
 
-        if (filled($filters['program'] ?? null)) {
-            $query->whereHas('folder', fn (Builder $q) => $q->where('program', $filters['program']));
-        }
-
         foreach ([
+            'program' => 'program',
+            'event' => 'event_tag',
+            'location' => 'location_tag',
             'people' => 'people_tag',
             'activity' => 'activity_tag',
             'environment' => 'environment_tag',
             'composition' => 'composition_tag',
-            'location' => 'location_tag',
+            'marketing_themes' => 'marketing_themes_tag',
         ] as $category => $key) {
             if (filled($filters[$key] ?? null)) {
                 $value = (string) $filters[$key];
