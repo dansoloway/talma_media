@@ -157,13 +157,13 @@ it('filters by program via media_tags regardless of folder program', function ()
 
 it('filters by event tag', function () {
     $user = User::factory()->create();
-    $gradPhoto = Media::factory()->create(['name' => 'graduation-stage.jpg']);
+    $eventPhoto = Media::factory()->create(['name' => 'chanukah-candles.jpg']);
     $otherPhoto = Media::factory()->create(['name' => 'regular-class.jpg']);
 
-    $graduationTag = Tag::query()->where('value', 'graduation')->firstOrFail();
+    $eventTag = Tag::query()->where('value', 'chanukah_party_2024')->firstOrFail();
     MediaTag::query()->create([
-        'media_id' => $gradPhoto->id,
-        'tag_id' => $graduationTag->id,
+        'media_id' => $eventPhoto->id,
+        'tag_id' => $eventTag->id,
         'source' => MediaTag::SOURCE_MANUAL,
         'confidence' => 1.0,
         'status' => MediaTag::STATUS_CONFIRMED,
@@ -171,8 +171,8 @@ it('filters by event tag', function () {
 
     Livewire::actingAs($user)
         ->test('pages::media.gallery')
-        ->set('eventTag', 'graduation')
-        ->assertSee('graduation-stage.jpg')
+        ->set('eventTag', 'chanukah_party_2024')
+        ->assertSee('chanukah-candles.jpg')
         ->assertDontSee('regular-class.jpg');
 });
 
