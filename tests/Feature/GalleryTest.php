@@ -406,3 +406,33 @@ it('shows both kinds of tag field on the admin page', function () {
         ->test('pages::admin.taxonomy')
         ->assertSeeInOrder(['Categories (from Drive folders)', 'Alumni Program', 'AI tags (guessed from the image)', 'People']);
 });
+
+it('shows only as much of the date as is known and where it came from', function (string $source, string $label, string $origin) {
+    $media = galleryMedia([], ['taken_at' => '2023-01-01', 'taken_at_source' => $source]);
+
+    expect($media->takenAtLabel())->toBe($label);
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->call('openMedia', $media->id)
+        ->assertSeeInOrder([$label, $origin]);
+})->with([
+    'camera' => [Media::TAKEN_AT_CAMERA, 'Jan 1, 2023', '12:00 AM'],
+    'filename' => [Media::TAKEN_AT_FILENAME, 'Jan 1, 2023', 'date from the filename'],
+    'folder year' => [Media::TAKEN_AT_FOLDER, '2023', 'year from the Drive folder, exact date unknown'],
+    'upload' => [Media::TAKEN_AT_UPLOAD, 'Added Jan 1, 2023', 'date added to Drive, date taken unknown'],
+]);
+
+it('includes year-only photos when the date range overlaps their year', function () {
+    $yearOnly = galleryMedia([], ['taken_at' => '2023-01-01', 'taken_at_source' => Media::TAKEN_AT_FOLDER]);
+    $january = galleryMedia([], ['taken_at' => '2023-01-01', 'taken_at_source' => Media::TAKEN_AT_CAMERA]);
+    $july = galleryMedia([], ['taken_at' => '2023-07-10 15:00', 'taken_at_source' => Media::TAKEN_AT_CAMERA]);
+
+    $ids = fn (?string $from, ?string $to): array => app(MediaFilterQuery::class)
+        ->build(['date_from' => $from, 'date_to' => $to])->pluck('id')->sort()->values()->all();
+
+    expect($ids('2023-07-01', '2023-07-31'))->toBe([$yearOnly->id, $july->id])
+        ->and($ids('2023-01-01', '2023-01-31'))->toBe([$yearOnly->id, $january->id])
+        ->and($ids('2024-01-01', null))->toBe([])
+        ->and($ids(null, '2022-12-31'))->toBe([]);
+});

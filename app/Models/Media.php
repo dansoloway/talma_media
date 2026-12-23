@@ -108,4 +108,32 @@ class Media extends Model
     {
         return str_starts_with($this->mime_type, 'video/');
     }
+
+    /**
+     * The date as precisely as we know it: a year when only the folder's year is
+     * known, and "Added …" when all we have is the Drive upload date.
+     */
+    public function takenAtLabel(): ?string
+    {
+        if ($this->taken_at === null) {
+            return null;
+        }
+
+        return match ($this->taken_at_source) {
+            self::TAKEN_AT_FOLDER => (string) $this->taken_at->year,
+            self::TAKEN_AT_UPLOAD => __('Added :date', ['date' => $this->taken_at->toFormattedDateString()]),
+            default => $this->taken_at->toFormattedDateString(),
+        };
+    }
+
+    public function takenAtSourceLabel(): ?string
+    {
+        return match ($this->taken_at_source) {
+            self::TAKEN_AT_CAMERA => 'date from the camera',
+            self::TAKEN_AT_FILENAME => 'date from the filename',
+            self::TAKEN_AT_FOLDER => 'year from the Drive folder, exact date unknown',
+            self::TAKEN_AT_UPLOAD => 'date added to Drive, date taken unknown',
+            default => null,
+        };
+    }
 }

@@ -68,7 +68,15 @@ final class MediaFilterQuery
         }
 
         if (filled($filters['date_from'] ?? null)) {
-            $query->whereDate('taken_at', '>=', $filters['date_from']);
+            $from = (string) $filters['date_from'];
+
+            // Year-only photos are stored as January 1, so match them on the year.
+            $query->where(function (Builder $q) use ($from): void {
+                $q->whereDate('taken_at', '>=', $from)
+                    ->orWhere(fn (Builder $yearOnly) => $yearOnly
+                        ->where('taken_at_source', Media::TAKEN_AT_FOLDER)
+                        ->whereDate('taken_at', '>=', substr($from, 0, 4).'-01-01'));
+            });
         }
 
         if (filled($filters['date_to'] ?? null)) {

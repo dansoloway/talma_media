@@ -663,7 +663,7 @@ new #[Title('Gallery')] class extends Component {
                         <div class="space-y-1.5 p-3">
                             <div class="truncate text-sm font-medium">{{ $item->name }}</div>
                             <div class="truncate text-xs text-zinc-500">
-                                {{ $item->taken_at?->toFormattedDateString() ?? __('No date') }}
+                                {{ $item->takenAtLabel() ?? __('No date') }}
                             </div>
                             @php($cardTags = $item->mediaTags->filter(fn ($mt) => in_array($mt->status, [\App\Models\MediaTag::STATUS_CONFIRMED, \App\Models\MediaTag::STATUS_SUGGESTED], true) && in_array($mt->tag?->category?->key, ['program', 'event', 'location'], true)))
                             @if ($cardTags->isNotEmpty())
@@ -706,7 +706,10 @@ new #[Title('Gallery')] class extends Component {
                     <div>
                         <flux:heading size="lg">{{ $media->name }}</flux:heading>
                         <flux:text class="mt-1">
-                            {{ $media->taken_at?->toDayDateTimeString() ?? __('Unknown date') }}
+                            {{ $media->taken_at_source === Media::TAKEN_AT_CAMERA ? $media->taken_at?->toDayDateTimeString() : ($media->takenAtLabel() ?? __('Unknown date')) }}
+                            @if ($media->takenAtSourceLabel())
+                                ({{ __($media->takenAtSourceLabel()) }})
+                            @endif
                             @if ($media->folder?->path)
                                 · {{ $media->folder->path }}
                             @endif
