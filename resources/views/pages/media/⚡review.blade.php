@@ -63,11 +63,11 @@ new #[Title('Review queue')] class extends Component {
 <div class="space-y-8">
     <div>
         <flux:heading size="xl">{{ __('Review queue') }}</flux:heading>
-        <flux:text class="mt-1">{{ __('Confirm or reject low-confidence AI tags. Anyone on staff can review.') }}</flux:text>
+        <flux:text class="mt-1">{{ __('Confirm or reject the AI tags AI was unsure about. Confirmed tags show as “Checked by staff”.') }}</flux:text>
     </div>
 
     <section class="space-y-3">
-        <flux:heading size="lg">{{ __('Suggested tags') }}</flux:heading>
+        <flux:heading size="lg">{{ __('AI unsure, needs review') }}</flux:heading>
 
         <div class="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
             <table class="min-w-full divide-y divide-zinc-200 text-sm dark:divide-zinc-700">
@@ -109,7 +109,7 @@ new #[Title('Review queue')] class extends Component {
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="4" class="px-4 py-8 text-center text-zinc-500">{{ __('No suggested tags waiting.') }}</td>
+                            <td colspan="4" class="px-4 py-8 text-center text-zinc-500">{{ __('No AI tags waiting for review.') }}</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -120,8 +120,8 @@ new #[Title('Review queue')] class extends Component {
     </section>
 
     <section class="space-y-3">
-        <flux:heading size="lg">{{ __('New tag suggestions') }}</flux:heading>
-        <flux:text>{{ __('Values the model proposed outside the taxonomy. Add them under Admin when useful.') }}</flux:text>
+        <flux:heading size="lg">{{ __('New AI tag ideas') }}</flux:heading>
+        <flux:text>{{ __('Tags AI proposed that are not on the list yet. Add them under Admin when useful.') }}</flux:text>
 
         <div class="space-y-2">
             @forelse ($this->newTagSuggestions as $index => $row)

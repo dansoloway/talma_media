@@ -61,7 +61,7 @@ new #[Title('Admin')] class extends Component {
         $this->categoryMulti = true;
         $this->categoryAiEnabled = true;
         unset($this->categories);
-        Flux::toast(variant: 'success', text: __('Category saved.'));
+        Flux::toast(variant: 'success', text: __('Tag field saved.'));
     }
 
     public function saveTag(): void
@@ -149,18 +149,18 @@ new #[Title('Admin')] class extends Component {
 
     <section class="grid gap-6 lg:grid-cols-2">
         <div class="space-y-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
-            <flux:heading size="lg">{{ __('Add / update category') }}</flux:heading>
+            <flux:heading size="lg">{{ __('Add / update tag field') }}</flux:heading>
             <flux:input wire:model="categoryKey" :label="__('Key')" placeholder="program" />
             <flux:input wire:model="categoryLabelEn" :label="__('Label (EN)')" />
             <flux:input wire:model="categoryLabelHe" :label="__('Label (HE)')" />
             <flux:checkbox wire:model="categoryMulti" :label="__('Allow multiple tags')" />
-            <flux:checkbox wire:model="categoryAiEnabled" :label="__('AI enabled')" />
-            <flux:button variant="primary" wire:click="saveCategory">{{ __('Save category') }}</flux:button>
+            <flux:checkbox wire:model="categoryAiEnabled" :label="__('Filled by AI')" />
+            <flux:button variant="primary" wire:click="saveCategory">{{ __('Save tag field') }}</flux:button>
         </div>
 
         <div class="space-y-4 rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
             <flux:heading size="lg">{{ __('Add / update tag') }}</flux:heading>
-            <flux:select wire:model="tagCategoryId" :label="__('Category')">
+            <flux:select wire:model="tagCategoryId" :label="__('Tag field')">
                 <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
                 @foreach ($this->categories as $category)
                     <flux:select.option value="{{ $category->id }}">{{ $category->label_en }}</flux:select.option>
@@ -175,21 +175,27 @@ new #[Title('Admin')] class extends Component {
 
     <section class="space-y-3">
         <flux:heading size="lg">{{ __('Current taxonomy') }}</flux:heading>
-        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            @foreach ($this->categories as $category)
-                <div wire:key="cat-{{ $category->id }}" class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
-                    <div class="font-semibold">{{ $category->label_en }} <span class="text-zinc-500">({{ $category->label_he }})</span></div>
-                    <div class="mt-1 text-xs text-zinc-500">{{ $category->key }} · {{ $category->ai_enabled ? 'AI' : 'manual' }}</div>
-                    <ul class="mt-3 space-y-1 text-sm">
-                        @forelse ($category->tags as $tag)
-                            <li>{{ $tag->label_en }} / {{ $tag->label_he }} <span class="text-zinc-400">({{ $tag->value }})</span></li>
-                        @empty
-                            <li class="text-zinc-500">{{ __('No tags') }}</li>
-                        @endforelse
-                    </ul>
-                </div>
-            @endforeach
-        </div>
+        @foreach ([
+            __('Categories (from Drive folders)') => $this->categories->where('ai_enabled', false),
+            __('AI tags (guessed from the image)') => $this->categories->where('ai_enabled', true),
+        ] as $groupLabel => $groupFields)
+            <flux:heading>{{ $groupLabel }}</flux:heading>
+            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                @foreach ($groupFields as $category)
+                    <div wire:key="cat-{{ $category->id }}" class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700">
+                        <div class="font-semibold">{{ $category->label_en }} <span class="text-zinc-500">({{ $category->label_he }})</span></div>
+                        <div class="mt-1 text-xs text-zinc-500">{{ $category->key }}</div>
+                        <ul class="mt-3 space-y-1 text-sm">
+                            @forelse ($category->tags as $tag)
+                                <li>{{ $tag->label_en }} / {{ $tag->label_he }} <span class="text-zinc-400">({{ $tag->value }})</span></li>
+                            @empty
+                                <li class="text-zinc-500">{{ __('No tags') }}</li>
+                            @endforelse
+                        </ul>
+                    </div>
+                @endforeach
+            </div>
+        @endforeach
     </section>
 
     <section class="grid gap-6 lg:grid-cols-2">

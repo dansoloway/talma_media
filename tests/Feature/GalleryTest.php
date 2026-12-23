@@ -228,7 +228,7 @@ it('hides filter tags that have no matching media', function () {
 
     Livewire::actingAs($user)
         ->test('pages::media.gallery')
-        ->assertSee('Alumni (1)')
+        ->assertSee('Alumni Program (1)')
         ->assertDontSee('Ambassadors');
 });
 
@@ -280,7 +280,7 @@ it('never offers a filter option that leads to zero results', function () {
     $query = app(MediaFilterQuery::class);
     $keys = ['program' => 'program', 'location' => 'location_tag', 'event' => 'event_tag', 'people' => 'people_tag'];
 
-    foreach ([[], ['program' => 'fy_program'], ['location_tag' => 'eilat'], ['media_type' => 'video'], ['tag_status' => 'confirmed', 'program' => 'fy_program'], ['tag_status' => 'untagged']] as $filters) {
+    foreach ([[], ['program' => 'fy_program'], ['location_tag' => 'eilat'], ['media_type' => 'video'], ['tag_status' => 'checked', 'location_tag' => 'eilat', 'program' => 'fy_program'], ['tag_status' => 'untagged']] as $filters) {
         foreach ($query->tagOptions($filters) as $category => $tags) {
             foreach ($tags as $tag) {
                 expect($query->build([...$filters, $keys[$category] => $tag->value])->count())
@@ -326,9 +326,83 @@ it('groups AI-filled filters separately and shows how many photos AI has tagged'
 
     Livewire::actingAs(User::factory()->create())
         ->test('pages::media.gallery')
-        ->assertSeeInOrder(['Summer Program (1)', 'Tagged by AI', 'AI has tagged 1 of 2 photos', 'Fellows (1)'])
+        ->assertSeeInOrder(['Summer Program (1)', 'AI tags', 'AI has tagged 1 of 2 photos', 'Fellows (1)'])
         ->set('program', 'fy_program')
-        ->assertDontSee('Tagged by AI')
+        ->assertDontSee('AI tags')
         ->set('peopleTag', 'fellows')
-        ->assertSeeInOrder(['Tagged by AI', 'Fellows (0)']);
+        ->assertSeeInOrder(['AI tags', 'Fellows (0)']);
+});
+
+/**
+ * @param  array<string, mixed>  $attributes
+ */
+function galleryAiTag(Media $media, string $category, string $value, array $attributes = []): MediaTag
+{
+    return MediaTag::query()->create([
+        'media_id' => $media->id,
+        'tag_id' => Tag::query()->where('value', $value)
+            ->whereHas('category', fn ($query) => $query->where('key', $category))
+            ->firstOrFail()->id,
+        'source' => MediaTag::SOURCE_AI,
+        'confidence' => 0.9,
+        'status' => MediaTag::STATUS_CONFIRMED,
+        ...$attributes,
+    ]);
+}
+
+it('does not count an unchecked AI guess as checked by staff', function () {
+    $staff = ['source' => MediaTag::SOURCE_MANUAL];
+    $guess = galleryMedia([['program', 'summer_program']]);
+    galleryAiTag($guess, 'people', 'fellows');
+    $unsure = galleryMedia([['program', 'summer_program']]);
+    galleryAiTag($unsure, 'people', 'fellows', ['confidence' => 0.4, 'status' => MediaTag::STATUS_SUGGESTED]);
+    $checked = galleryMedia([['program', 'summer_program']]);
+    galleryAiTag($checked, 'people', 'fellows', $staff);
+    galleryAiTag($checked, 'environment', 'classroom');
+    $staffCategory = galleryMedia([]);
+    galleryAiTag($staffCategory, 'program', 'fy_program', $staff);
+
+    $query = app(MediaFilterQuery::class);
+    $ids = fn (array $filters): array => $query->build($filters)->pluck('id')->sort()->values()->all();
+
+    expect($ids(['tag_status' => 'ai_guess']))->toBe([$guess->id, $checked->id])
+        ->and($ids(['tag_status' => 'ai_unsure']))->toBe([$unsure->id])
+        ->and($ids(['tag_status' => 'checked']))->toBe([$checked->id])
+        ->and($ids(['tag_status' => 'ai_guess', 'people_tag' => 'fellows']))->toBe([$guess->id])
+        ->and($ids(['tag_status' => 'checked', 'program' => 'summer_program']))->toBe([$checked->id]);
+
+    $options = $query->tagOptions(['tag_status' => 'checked']);
+    expect($options['people']->pluck('media_count', 'value')->all())->toBe(['fellows' => 1])
+        ->and($options['program']->pluck('media_count', 'value')->all())->toBe(['summer_program' => 1])
+        ->and($options)->not->toHaveKey('environment');
+});
+
+it('separates categories from AI tags in the photo details and lets staff check a guess', function () {
+    $media = galleryMedia([['program', 'summer_program']]);
+    $guess = galleryAiTag($media, 'people', 'fellows');
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->call('openMedia', $media->id)
+        ->assertSeeHtmlInOrder(['Program / Project:', 'Summer Program', 'From Drive folder', 'People:', 'Fellows', 'AI guess', '90% sure'])
+        ->call('confirmTag', $guess->id)
+        ->assertSeeInOrder(['People:', 'Fellows', 'Checked by staff'])
+        ->assertDontSee('90% sure');
+});
+
+it('groups the bulk tag list and ignores tag statuses from old links', function () {
+    $media = galleryMedia([]);
+
+    Livewire::actingAs(User::factory()->create())
+        ->withQueryParams(['tagStatus' => 'confirmed'])
+        ->test('pages::media.gallery')
+        ->assertSet('tagStatus', '')
+        ->call('toggleSelect', $media->id)
+        ->assertSeeHtmlInOrder(['<optgroup label="Categories">', 'Program / Project: Alumni Program', '<optgroup label="AI tags">', 'People: Alumni']);
+});
+
+it('shows both kinds of tag field on the admin page', function () {
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::admin.taxonomy')
+        ->assertSeeInOrder(['Categories (from Drive folders)', 'Alumni Program', 'AI tags (guessed from the image)', 'People']);
 });

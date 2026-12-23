@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Services\Media;
 
+use App\Enums\TagState;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\Tag;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 
 final class MediaFilterQuery
 {
-    public const TAG_STATUSES = ['suggested', 'confirmed', 'untagged', 'stale'];
+    public const TAG_STATUSES = ['ai_guess', 'ai_unsure', 'checked', 'untagged', 'stale'];
 
     /** Tag category key => filter key. */
     private const TAG_FILTERS = [
@@ -77,10 +79,14 @@ final class MediaFilterQuery
             $query->where('folder_id', (int) $filters['folder_id']);
         }
 
+        $tagStatus = $filters['tag_status'] ?? null;
+        $aiState = $this->aiState($tagStatus);
+
         foreach (self::TAG_FILTERS as $category => $key) {
             if (filled($filters[$key] ?? null)) {
                 $value = (string) $filters[$key];
-                $query->whereHas('mediaTags', function (Builder $q) use ($category, $value): void {
+                $query->whereHas('mediaTags', function (Builder $q) use ($category, $value, $aiState): void {
+                    $this->limitAiTagsToState($q, $aiState);
                     $q->whereIn('status', ['suggested', 'confirmed'])
                         ->whereHas('tag', function (Builder $tagQuery) use ($category, $value): void {
                             $tagQuery->where('value', $value)
@@ -97,12 +103,11 @@ final class MediaFilterQuery
             $query->where('mime_type', 'like', 'video/%');
         }
 
-        $tagStatus = $filters['tag_status'] ?? null;
-        if ($tagStatus === 'suggested') {
-            $query->whereHas('mediaTags', fn (Builder $q) => $q->where('status', 'suggested'));
-        } elseif ($tagStatus === 'confirmed') {
-            $query->whereHas('mediaTags', fn (Builder $q) => $q->where('status', 'confirmed'))
-                ->whereDoesntHave('mediaTags', fn (Builder $q) => $q->where('status', 'suggested'));
+        if ($aiState !== null) {
+            $query->whereHas('mediaTags', function (Builder $q) use ($aiState): void {
+                $q->whereHas('tag.category', fn (Builder $c) => $c->where('ai_enabled', true));
+                $this->whereAiState($q, $aiState);
+            });
         } elseif ($tagStatus === 'untagged') {
             $query->whereDoesntHave('mediaTags');
         } elseif ($tagStatus === 'stale') {
@@ -184,6 +189,48 @@ final class MediaFilterQuery
         return $counts;
     }
 
+    private function aiState(mixed $tagStatus): ?TagState
+    {
+        return match ($tagStatus) {
+            'ai_guess' => TagState::AiGuess,
+            'ai_unsure' => TagState::AiUnsure,
+            'checked' => TagState::Checked,
+            default => null,
+        };
+    }
+
+    /**
+     * With "Checked by staff" on, "Fellows" must mean a checked Fellows tag, not
+     * any Fellows tag on a photo that has some other checked tag.
+     *
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $mediaTags
+     */
+    private function limitAiTagsToState(Builder $mediaTags, ?TagState $state): void
+    {
+        if ($state === null) {
+            return;
+        }
+
+        $mediaTags->where(function (Builder $query) use ($state): void {
+            $query->whereHas('tag.category', fn (Builder $c) => $c->where('ai_enabled', false))
+                ->orWhere(fn (Builder $q) => $this->whereAiState($q, $state));
+        });
+    }
+
+    /**
+     * @template TModel of Model
+     *
+     * @param  Builder<TModel>  $mediaTags
+     */
+    private function whereAiState(Builder $mediaTags, TagState $state): void
+    {
+        $mediaTags
+            ->where('source', $state === TagState::Checked ? MediaTag::SOURCE_MANUAL : MediaTag::SOURCE_AI)
+            ->where('status', $state === TagState::AiUnsure ? MediaTag::STATUS_SUGGESTED : MediaTag::STATUS_CONFIRMED);
+    }
+
     /**
      * @param  array<string, mixed>  $filters
      * @param  list<string>  $categories
@@ -195,7 +242,10 @@ final class MediaFilterQuery
             return collect();
         }
 
-        $counts = MediaTag::query()
+        $mediaTags = MediaTag::query();
+        $this->limitAiTagsToState($mediaTags, $this->aiState($filters['tag_status'] ?? null));
+
+        $counts = $mediaTags
             ->toBase()
             ->whereIn('status', [MediaTag::STATUS_SUGGESTED, MediaTag::STATUS_CONFIRMED])
             ->whereIn('media_id', $this->build($filters)->reorder()->select('media.id')->toBase())

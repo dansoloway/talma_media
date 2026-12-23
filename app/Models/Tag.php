@@ -36,6 +36,9 @@ class Tag extends Model
         ];
     }
 
+    /**
+     * @return BelongsTo<TagCategory, $this>
+     */
     public function category(): BelongsTo
     {
         return $this->belongsTo(TagCategory::class, 'category_id');

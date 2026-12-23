@@ -81,6 +81,11 @@ new #[Title('Gallery')] class extends Component {
 
     public function mount(): void
     {
+        // Old bookmarks may carry a status that no longer exists.
+        if (! in_array($this->tagStatus, MediaFilterQuery::TAG_STATUSES, true)) {
+            $this->tagStatus = '';
+        }
+
         if ($this->selectedMediaId !== null) {
             $this->showDetail = true;
         }
@@ -435,6 +440,22 @@ new #[Title('Gallery')] class extends Component {
         ];
     }
 
+    /**
+     * Every tag, split under the same two headings as the filters.
+     */
+    #[Computed]
+    public function tagChoices()
+    {
+        [$aiTags, $categoryTags] = $this->allTags
+            ->sortBy(fn (Tag $tag): string => $tag->category->label_en.'|'.$tag->label_en)
+            ->partition(fn (Tag $tag): bool => $tag->category->ai_enabled);
+
+        return collect([
+            __('Categories') => $categoryTags,
+            __('AI tags') => $aiTags,
+        ]);
+    }
+
     #[Computed]
     public function allTags()
     {
@@ -471,20 +492,26 @@ new #[Title('Gallery')] class extends Component {
                         'space-y-4',
                         'rounded-lg border border-violet-300 bg-violet-50 p-3 dark:border-violet-700 dark:bg-violet-950/40' => $group === 'ai',
                     ])
-                    @if ($group === 'ai') role="group" aria-labelledby="ai-filters-heading" @endif
+                    role="group"
+                    aria-labelledby="{{ $group === 'ai' ? 'ai-filters-heading' : 'category-filters-heading' }}"
                 >
                     @if ($group === 'ai')
                         <div>
                             <div id="ai-filters-heading" class="flex items-center gap-1.5 text-sm font-semibold text-violet-800 dark:text-violet-200">
                                 <flux:icon.sparkles variant="micro" />
-                                {{ __('Tagged by AI') }}
+                                {{ __('AI tags') }}
                             </div>
                             <p class="mt-1 text-xs text-violet-800 dark:text-violet-300">
-                                {{ __('AI has tagged :tagged of :total photos, so these filters leave out the rest.', [
+                                {{ __('Guessed from the image. AI has tagged :tagged of :total photos, so these filters leave out the rest.', [
                                     'tagged' => number_format($this->aiCoverage['tagged']),
                                     'total' => number_format($this->aiCoverage['total']),
                                 ]) }}
                             </p>
+                        </div>
+                    @else
+                        <div>
+                            <div id="category-filters-heading" class="text-sm font-semibold">{{ __('Categories') }}</div>
+                            <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{{ __('From Drive folders.') }}</p>
                         </div>
                     @endif
 
@@ -515,8 +542,9 @@ new #[Title('Gallery')] class extends Component {
         <flux:select wire:model.live="tagStatus" :label="__('Tag status')">
             <flux:select.option value="">{{ __('Any status') }}</flux:select.option>
             @foreach ([
-                'suggested' => __('Has AI suggestions'),
-                'confirmed' => __('Confirmed only'),
+                'ai_guess' => \App\Enums\TagState::AiGuess->label(),
+                'ai_unsure' => \App\Enums\TagState::AiUnsure->label(),
+                'checked' => \App\Enums\TagState::Checked->label(),
                 'untagged' => __('Untagged'),
                 'stale' => __('Outdated / untagged AI'),
             ] as $statusValue => $statusLabel)
@@ -589,8 +617,12 @@ new #[Title('Gallery')] class extends Component {
                     <flux:text>{{ __(':count selected', ['count' => count($selectedIds)]) }}</flux:text>
                     <flux:select wire:model="bulkTagId" class="min-w-48">
                         <flux:select.option value="">{{ __('Choose tag…') }}</flux:select.option>
-                        @foreach ($this->allTags as $tag)
-                            <flux:select.option value="{{ $tag->id }}">{{ $tag->category->label_en }}: {{ $tag->label_en }}</flux:select.option>
+                        @foreach ($this->tagChoices as $groupLabel => $groupTags)
+                            <optgroup label="{{ $groupLabel }}">
+                                @foreach ($groupTags as $tag)
+                                    <flux:select.option value="{{ $tag->id }}">{{ $tag->category->label_en }}: {{ $tag->label_en }}</flux:select.option>
+                                @endforeach
+                            </optgroup>
                         @endforeach
                     </flux:select>
                     <flux:button variant="primary" wire:click="applyBulkTag">{{ __('Apply tag') }}</flux:button>
@@ -734,42 +766,36 @@ new #[Title('Gallery')] class extends Component {
                             </div>
                         @endif
 
+                        @php([$aiTags, $categoryTags] = $media->mediaTags->sortBy(fn ($t) => $t->tag->category->key.'-'.$t->tag->label_en)->partition(fn ($t) => $t->tag->category->ai_enabled)->all())
+
                         <div>
+                            <flux:heading size="sm">{{ __('Categories') }}</flux:heading>
+                            <div class="mt-2 space-y-2">
+                                @forelse ($categoryTags as $mediaTag)
+                                    @include('pages.media.partials.tag-row')
+                                @empty
+                                    <flux:text>{{ __('No program, event or location yet.') }}</flux:text>
+                                @endforelse
+                            </div>
+                        </div>
+
+                        <div class="rounded-lg border border-violet-300 bg-violet-50 p-3 dark:border-violet-700 dark:bg-violet-950/40">
                             <div class="flex flex-wrap items-center justify-between gap-2">
-                                <flux:heading size="sm">{{ __('Tags') }}</flux:heading>
-                                @if ($media->mediaTags->contains(fn ($t) => $t->status === \App\Models\MediaTag::STATUS_SUGGESTED))
+                                <div class="flex items-center gap-1.5 text-sm font-semibold text-violet-800 dark:text-violet-200">
+                                    <flux:icon.sparkles variant="micro" />
+                                    {{ __('AI tags') }}
+                                </div>
+                                @if ($aiTags->contains(fn ($t) => $t->state() === \App\Enums\TagState::AiUnsure))
                                     <flux:button size="sm" variant="ghost" wire:click="confirmAllSuggested">
-                                        {{ __('Confirm all suggested') }}
+                                        {{ __('Confirm all unsure') }}
                                     </flux:button>
                                 @endif
                             </div>
                             <div class="mt-2 space-y-2">
-                                @forelse ($media->mediaTags->sortBy(fn ($t) => $t->tag->category->key.'-'.$t->tag->label_en) as $mediaTag)
-                                    <div wire:key="tag-{{ $mediaTag->id }}" class="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-700">
-                                        <div>
-                                            <div class="text-sm font-medium">
-                                                {{ $mediaTag->tag->category->label_en }}:
-                                                {{ $mediaTag->tag->label_en }}
-                                            </div>
-                                            <div class="text-xs text-zinc-500">
-                                                {{ $mediaTag->source }}
-                                                · {{ $mediaTag->status }}
-                                                @if ($mediaTag->confidence !== null)
-                                                    · {{ number_format((float) $mediaTag->confidence * 100) }}%
-                                                @endif
-                                            </div>
-                                        </div>
-                                        <div class="flex gap-1">
-                                            @if ($mediaTag->status !== \App\Models\MediaTag::STATUS_CONFIRMED)
-                                                <flux:button size="sm" variant="primary" wire:click="confirmTag({{ $mediaTag->id }})">{{ __('Confirm') }}</flux:button>
-                                            @endif
-                                            @if ($mediaTag->status !== \App\Models\MediaTag::STATUS_REJECTED)
-                                                <flux:button size="sm" variant="danger" wire:click="rejectTag({{ $mediaTag->id }})">{{ __('Reject') }}</flux:button>
-                                            @endif
-                                        </div>
-                                    </div>
+                                @forelse ($aiTags as $mediaTag)
+                                    @include('pages.media.partials.tag-row')
                                 @empty
-                                    <flux:text>{{ __('No tags yet.') }}</flux:text>
+                                    <p class="text-sm text-violet-800 dark:text-violet-300">{{ __('No AI tags yet.') }}</p>
                                 @endforelse
                             </div>
                         </div>
@@ -777,8 +803,12 @@ new #[Title('Gallery')] class extends Component {
                         <div class="flex items-end gap-2">
                             <flux:select wire:model="addTagId" :label="__('Add tag')" class="flex-1">
                                 <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
-                                @foreach ($this->allTags as $tag)
-                                    <flux:select.option value="{{ $tag->id }}">{{ $tag->category->label_en }}: {{ $tag->label_en }}</flux:select.option>
+                                @foreach ($this->tagChoices as $groupLabel => $groupTags)
+                                    <optgroup label="{{ $groupLabel }}">
+                                        @foreach ($groupTags as $tag)
+                                            <flux:select.option value="{{ $tag->id }}">{{ $tag->category->label_en }}: {{ $tag->label_en }}</flux:select.option>
+                                        @endforeach
+                                    </optgroup>
                                 @endforeach
                             </flux:select>
                             <flux:button variant="primary" wire:click="addTagToSelectedMedia">{{ __('Add') }}</flux:button>

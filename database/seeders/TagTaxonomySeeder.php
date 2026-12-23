@@ -89,7 +89,7 @@ class TagTaxonomySeeder extends Seeder
                     ['value' => 'fy_program', 'label_en' => 'FY Program', 'label_he' => 'תוכנית שנתית', 'synonyms' => ['FY', 'FYF', 'Full Year', 'Full Year FYF', 'FY Program']],
                     ['value' => 'summer_program', 'label_en' => 'Summer Program', 'label_he' => 'תוכנית קיץ', 'synonyms' => ['SF', 'Summer', 'Summer SF', 'Summer Program', 'Summer Fellowship']],
                     ['value' => 'stem', 'label_en' => 'STEM', 'label_he' => 'STEM', 'synonyms' => ['STEM']],
-                    ['value' => 'alumni', 'label_en' => 'Alumni', 'label_he' => 'בוגרים', 'synonyms' => ['Alumni', 'Alumni Events']],
+                    ['value' => 'alumni', 'label_en' => 'Alumni Program', 'label_he' => 'תוכנית בוגרים', 'synonyms' => ['Alumni', 'Alumni Program', 'Alumni Events']],
                     ['value' => 'ambassadors', 'label_en' => 'Ambassadors', 'label_he' => 'שגרירים', 'synonyms' => ['Ambassadors']],
                     ['value' => 'community_activities', 'label_en' => 'Community Activities', 'label_he' => 'פעילויות קהילה', 'synonyms' => ['Community Activities', 'Community']],
                     ['value' => 'bnai_ayish', 'label_en' => 'Bnai Ayish', 'label_he' => 'בני עי״ש', 'synonyms' => ['Bnai Ayish', 'Bnei Ayish']],
