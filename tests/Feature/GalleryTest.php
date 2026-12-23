@@ -319,3 +319,16 @@ it('keeps a selected filter visible when a search leaves it with no results', fu
         ->set('search', 'no such file')
         ->assertSee(['Eilat (0)', 'No media matched', 'Clear filters']);
 });
+
+it('groups AI-filled filters separately and shows how many photos AI has tagged', function () {
+    galleryMedia([['program', 'summer_program'], ['people', 'fellows']], ['prompt_version' => 'v2']);
+    galleryMedia([['program', 'fy_program']], ['prompt_version' => null]);
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->assertSeeInOrder(['Summer Program (1)', 'Tagged by AI', 'AI has tagged 1 of 2 photos', 'Fellows (1)'])
+        ->set('program', 'fy_program')
+        ->assertDontSee('Tagged by AI')
+        ->set('peopleTag', 'fellows')
+        ->assertSeeInOrder(['Tagged by AI', 'Fellows (0)']);
+});

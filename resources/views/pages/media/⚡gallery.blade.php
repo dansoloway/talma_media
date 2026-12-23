@@ -5,6 +5,7 @@ use App\Models\Folder;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\Tag;
+use App\Models\TagCategory;
 use App\Services\Media\MediaFilterQuery;
 use App\Services\Tagging\ManualTagService;
 use Flux\Flux;
@@ -407,6 +408,33 @@ new #[Title('Gallery')] class extends Component {
         return app(MediaFilterQuery::class)->tagStatusCounts($this->filters());
     }
 
+    /**
+     * Tag categories filled in by AI photo tagging rather than from Drive folders.
+     *
+     * @return list<string>
+     */
+    #[Computed]
+    public function aiCategoryKeys(): array
+    {
+        return TagCategory::query()->where('ai_enabled', true)->pluck('key')->all();
+    }
+
+    /**
+     * @return array{tagged: int, total: int}
+     */
+    #[Computed]
+    public function aiCoverage(): array
+    {
+        $photos = Media::query()
+            ->where('status', Media::STATUS_ACTIVE)
+            ->where('mime_type', 'like', 'image/%');
+
+        return [
+            'tagged' => (clone $photos)->whereNotNull('prompt_version')->count(),
+            'total' => $photos->count(),
+        ];
+    }
+
     #[Computed]
     public function allTags()
     {
@@ -423,7 +451,7 @@ new #[Title('Gallery')] class extends Component {
 
         <flux:input wire:model.live.debounce.400ms="search" :label="__('Search')" placeholder="{{ __('Caption, filename, tags…') }}" />
 
-        @foreach ([
+        @php($tagFilters = collect([
             'program' => ['program', __('Program')],
             'eventTag' => ['event', __('Event')],
             'locationTag' => ['location', __('Location')],
@@ -432,21 +460,50 @@ new #[Title('Gallery')] class extends Component {
             'environmentTag' => ['environment', __('Environment')],
             'compositionTag' => ['composition', __('Composition')],
             'marketingThemesTag' => ['marketing_themes', __('Marketing themes')],
-        ] as $property => [$categoryKey, $label])
-            @php($categoryTags = $this->tagOptions->get($categoryKey, collect()))
-            @php($selectedValue = $this->{$property})
-            @if ($categoryTags->isNotEmpty() || $selectedValue !== '')
-                <flux:select wire:key="filter-{{ $property }}" wire:model.live="{{ $property }}" :label="$label">
-                    <flux:select.option value="">{{ __('Any') }}</flux:select.option>
-                    @if ($selectedValue !== '' && ! $categoryTags->contains('value', $selectedValue))
-                        <flux:select.option wire:key="{{ $property }}-{{ $selectedValue }}" value="{{ $selectedValue }}">
-                            {{ $this->allTags->first(fn ($tag) => $tag->value === $selectedValue && $tag->category->key === $categoryKey)?->label_en ?? $selectedValue }} (0)
-                        </flux:select.option>
+        ])->filter(fn (array $filter, string $property): bool => $this->tagOptions->has($filter[0]) || $this->{$property} !== ''))
+        @php([$aiFilters, $folderFilters] = $tagFilters->partition(fn (array $filter): bool => in_array($filter[0], $this->aiCategoryKeys, true))->all())
+
+        @foreach (['folder' => $folderFilters, 'ai' => $aiFilters] as $group => $groupFilters)
+            @if ($groupFilters->isNotEmpty())
+                <div
+                    wire:key="filter-group-{{ $group }}"
+                    @class([
+                        'space-y-4',
+                        'rounded-lg border border-violet-300 bg-violet-50 p-3 dark:border-violet-700 dark:bg-violet-950/40' => $group === 'ai',
+                    ])
+                    @if ($group === 'ai') role="group" aria-labelledby="ai-filters-heading" @endif
+                >
+                    @if ($group === 'ai')
+                        <div>
+                            <div id="ai-filters-heading" class="flex items-center gap-1.5 text-sm font-semibold text-violet-800 dark:text-violet-200">
+                                <flux:icon.sparkles variant="micro" />
+                                {{ __('Tagged by AI') }}
+                            </div>
+                            <p class="mt-1 text-xs text-violet-800 dark:text-violet-300">
+                                {{ __('AI has tagged :tagged of :total photos, so these filters leave out the rest.', [
+                                    'tagged' => number_format($this->aiCoverage['tagged']),
+                                    'total' => number_format($this->aiCoverage['total']),
+                                ]) }}
+                            </p>
+                        </div>
                     @endif
-                    @foreach ($categoryTags as $tag)
-                        <flux:select.option wire:key="{{ $property }}-{{ $tag->value }}" value="{{ $tag->value }}">{{ $tag->label_en }} ({{ $tag->media_count }})</flux:select.option>
+
+                    @foreach ($groupFilters as $property => [$categoryKey, $label])
+                        @php($categoryTags = $this->tagOptions->get($categoryKey, collect()))
+                        @php($selectedValue = $this->{$property})
+                        <flux:select wire:key="filter-{{ $property }}" wire:model.live="{{ $property }}" :label="$label">
+                            <flux:select.option value="">{{ __('Any') }}</flux:select.option>
+                            @if ($selectedValue !== '' && ! $categoryTags->contains('value', $selectedValue))
+                                <flux:select.option wire:key="{{ $property }}-{{ $selectedValue }}" value="{{ $selectedValue }}">
+                                    {{ $this->allTags->first(fn ($tag) => $tag->value === $selectedValue && $tag->category->key === $categoryKey)?->label_en ?? $selectedValue }} (0)
+                                </flux:select.option>
+                            @endif
+                            @foreach ($categoryTags as $tag)
+                                <flux:select.option wire:key="{{ $property }}-{{ $tag->value }}" value="{{ $tag->value }}">{{ $tag->label_en }} ({{ $tag->media_count }})</flux:select.option>
+                            @endforeach
+                        </flux:select>
                     @endforeach
-                </flux:select>
+                </div>
             @endif
         @endforeach
 
