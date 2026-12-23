@@ -36,6 +36,7 @@ class TagCategory extends Model
         ];
     }
 
+    /** @return HasMany<Tag, $this> */
     public function tags(): HasMany
     {
         return $this->hasMany(Tag::class, 'category_id');

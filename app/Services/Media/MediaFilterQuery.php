@@ -19,6 +19,7 @@ final class MediaFilterQuery
     /** Tag category key => filter key. */
     private const TAG_FILTERS = [
         'program' => 'program',
+        'category' => 'category_tag',
         'event' => 'event_tag',
         'location' => 'location_tag',
         'people' => 'people_tag',
@@ -35,6 +36,7 @@ final class MediaFilterQuery
      *     date_to?: string|null,
      *     folder_id?: int|string|null,
      *     program?: string|null,
+     *     category_tag?: string|null,
      *     event_tag?: string|null,
      *     location_tag?: string|null,
      *     people_tag?: string|null,

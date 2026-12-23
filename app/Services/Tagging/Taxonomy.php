@@ -74,6 +74,34 @@ final class Taxonomy
     }
 
     /**
+     * Find the event tag named inside an event folder's name, such as "February Purim Event".
+     * Tags tied to one year ("WZO Conference 2026") only match folders of that year.
+     */
+    public function eventTagForFolder(string $folderName, ?int $year): ?Tag
+    {
+        $match = null;
+        $matchLength = 0;
+
+        foreach ($this->categories()->get('event')->tags ?? [] as $tag) {
+            if (preg_match('/(?:19|20)\d{2}/', $tag->value, $tagYear) === 1 && (int) $tagYear[0] !== $year) {
+                continue;
+            }
+
+            foreach ([$tag->label_en, $tag->label_he, ...($tag->synonyms ?? [])] as $name) {
+                $length = mb_strlen((string) $name);
+
+                if ($length > $matchLength
+                    && preg_match('/(?<![\pL\pN])'.preg_quote((string) $name, '/').'(?![\pL\pN])/iu', $folderName) === 1) {
+                    $match = $tag;
+                    $matchLength = $length;
+                }
+            }
+        }
+
+        return $match;
+    }
+
+    /**
      * Taxonomy values the AI may choose from, grouped by category key.
      *
      * @return array<string, list<string>>

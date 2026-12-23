@@ -22,6 +22,8 @@ new #[Title('Folder intake')] class extends Component {
 
     public string $program = '';
 
+    public string $category = '';
+
     public string $place = '';
 
     public function mount(): void
@@ -53,15 +55,19 @@ new #[Title('Folder intake')] class extends Component {
         $folder = Folder::query()->findOrFail($this->selectedFolderId);
 
         $this->validate([
-            'program' => ['required', 'string', 'max:100'],
-            'place' => ['required', 'string', 'max:100'],
+            'program' => ['nullable', 'required_without:category', 'string', 'max:100'],
+            'category' => ['nullable', 'string', 'max:100'],
+            'place' => ['nullable', 'string', 'max:100'],
             'year' => ['nullable', 'integer', 'min:1990', 'max:2100'],
+        ], [
+            'program.required_without' => __('Choose a program or a category.'),
         ]);
 
         try {
             $result = $intake->approveAndStartTagging($folder, Auth::user(), [
                 'year' => $this->year !== '' ? $this->year : null,
                 'program' => $this->program,
+                'category' => $this->category,
                 'place' => $this->place,
             ]);
         } catch (\InvalidArgumentException $e) {
@@ -72,7 +78,7 @@ new #[Title('Folder intake')] class extends Component {
 
         unset($this->pendingFolders, $this->selectedFolder);
         $this->selectedFolderId = null;
-        $this->reset(['year', 'program', 'place']);
+        $this->reset(['year', 'program', 'category', 'place']);
 
         Flux::toast(
             variant: 'success',
@@ -89,6 +95,7 @@ new #[Title('Folder intake')] class extends Component {
 
         $this->year = $folder->year !== null ? (string) $folder->year : '';
         $this->program = (string) ($folder->program ?? '');
+        $this->category = (string) ($folder->category ?? '');
         $this->place = (string) ($folder->place ?? '');
     }
 
@@ -135,6 +142,15 @@ new #[Title('Folder intake')] class extends Component {
     }
 
     #[Computed]
+    public function categoryOptions()
+    {
+        return Tag::query()
+            ->whereHas('category', fn ($q) => $q->where('key', 'category'))
+            ->orderBy('label_en')
+            ->get();
+    }
+
+    #[Computed]
     public function placeOptions()
     {
         return Tag::query()
@@ -148,7 +164,7 @@ new #[Title('Folder intake')] class extends Component {
     <div>
         <flux:heading size="xl">{{ __('Folder intake') }}</flux:heading>
         <flux:text class="mt-1">
-            {{ __('Confirm program and location before AI tagging. Staff upload → sync indexes files → you start ingestion here.') }}
+            {{ __('Confirm the program or category before AI tagging. Staff upload → sync indexes files → you start ingestion here.') }}
         </flux:text>
     </div>
 
@@ -156,9 +172,9 @@ new #[Title('Folder intake')] class extends Component {
         <flux:heading size="sm">{{ __('PM checklist') }}</flux:heading>
         <ol class="mt-2 list-decimal space-y-1 ps-5 text-sm text-zinc-600 dark:text-zinc-300">
             <li>{{ __('Pick a pending folder (email links land here).') }}</li>
-            <li>{{ __('Confirm or fix year, program, and location — these become free folder tags on every photo.') }}</li>
+            <li>{{ __('Confirm or fix year, program or category, and location if there is one — these become free folder tags on every photo.') }}</li>
             <li>{{ __('Click Confirm intake & start AI tagging.') }}</li>
-            <li>{{ __('Later: review AI suggestions under Review; optionally rename the Drive folder to YYYY Program City.') }}</li>
+            <li>{{ __('Later: review AI suggestions under Review; put new Drive folders under program or category → year → event.') }}</li>
         </ol>
     </section>
 
@@ -182,7 +198,7 @@ new #[Title('Folder intake')] class extends Component {
                                     <div class="font-medium">{{ $folder->path ?? $folder->name }}</div>
                                     <div class="text-xs text-zinc-500">
                                         {{ $folder->year ?? '—' }}
-                                        · {{ $folder->program ?: __('no program') }}
+                                        · {{ collect([$folder->program, $folder->category])->filter()->join(' · ') ?: __('no program or category') }}
                                         · {{ $folder->place ?: __('no place') }}
                                     </div>
                                 </td>
@@ -229,15 +245,22 @@ new #[Title('Folder intake')] class extends Component {
 
                     <flux:input type="number" wire:model="year" :label="__('Year')" placeholder="2026" />
 
-                    <flux:select wire:model="program" :label="__('Program (required)')">
-                        <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
+                    <flux:select wire:model="program" :label="__('Program')" :description="__('Choose a program, a category, or both.')">
+                        <flux:select.option value="">{{ __('None') }}</flux:select.option>
                         @foreach ($this->programOptions as $tag)
                             <flux:select.option value="{{ $tag->label_en }}">{{ $tag->label_en }}</flux:select.option>
                         @endforeach
                     </flux:select>
 
-                    <flux:select wire:model="place" :label="__('Location (required)')">
-                        <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
+                    <flux:select wire:model="category" :label="__('Category')">
+                        <flux:select.option value="">{{ __('None') }}</flux:select.option>
+                        @foreach ($this->categoryOptions as $tag)
+                            <flux:select.option value="{{ $tag->label_en }}">{{ $tag->label_en }}</flux:select.option>
+                        @endforeach
+                    </flux:select>
+
+                    <flux:select wire:model="place" :label="__('Location (optional)')">
+                        <flux:select.option value="">{{ __('None') }}</flux:select.option>
                         @foreach ($this->placeOptions as $tag)
                             <flux:select.option value="{{ $tag->label_en }}">{{ $tag->label_en }}</flux:select.option>
                         @endforeach

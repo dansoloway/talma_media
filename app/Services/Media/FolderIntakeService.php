@@ -19,7 +19,7 @@ final class FolderIntakeService
     /**
      * Confirm folder metadata and start AI tagging for untagged images in the folder.
      *
-     * @param  array{year?: int|string|null, program?: string|null, place?: string|null}  $hints
+     * @param  array{year?: int|string|null, program?: string|null, category?: string|null, place?: string|null}  $hints
      * @return array{tagged_jobs: int, folder_tags_applied: int}
      */
     public function approveAndStartTagging(Folder $folder, User $user, array $hints): array
@@ -28,20 +28,22 @@ final class FolderIntakeService
             ? (int) $hints['year']
             : null;
         $program = filled($hints['program'] ?? null) ? trim((string) $hints['program']) : null;
+        $category = filled($hints['category'] ?? null) ? trim((string) $hints['category']) : null;
         $place = filled($hints['place'] ?? null) ? trim((string) $hints['place']) : null;
 
-        if ($program === null || $place === null) {
-            throw new InvalidArgumentException('Program and location are required before starting ingestion.');
+        if ($program === null && $category === null) {
+            throw new InvalidArgumentException('A program or a category is required before starting ingestion.');
         }
 
         if ($year !== null && ($year < 1990 || $year > 2100)) {
             throw new InvalidArgumentException('Year must be between 1990 and 2100.');
         }
 
-        return DB::transaction(function () use ($folder, $user, $year, $program, $place): array {
+        return DB::transaction(function () use ($folder, $user, $year, $program, $category, $place): array {
             $folder->forceFill([
                 'year' => $year,
                 'program' => $program,
+                'category' => $category,
                 'place' => $place,
                 'intake_status' => Folder::INTAKE_APPROVED,
                 'intake_approved_at' => now(),

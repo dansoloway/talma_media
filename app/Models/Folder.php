@@ -21,6 +21,8 @@ use Illuminate\Support\Carbon;
  * @property int|null $parent_id
  * @property int|null $year
  * @property string|null $program
+ * @property string|null $category
+ * @property string|null $event Name of the event-level Drive folder
  * @property string|null $place
  * @property string $intake_status
  * @property Carbon|null $intake_approved_at
@@ -35,6 +37,8 @@ use Illuminate\Support\Carbon;
     'parent_id',
     'year',
     'program',
+    'category',
+    'event',
     'place',
     'intake_status',
     'intake_approved_at',

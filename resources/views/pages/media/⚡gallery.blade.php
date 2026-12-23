@@ -35,6 +35,9 @@ new #[Title('Gallery')] class extends Component {
     public string $program = '';
 
     #[Url(except: '')]
+    public string $categoryTag = '';
+
+    #[Url(except: '')]
     public string $eventTag = '';
 
     #[Url(except: '')]
@@ -121,6 +124,12 @@ new #[Title('Gallery')] class extends Component {
         $this->perPage = 24;
     }
 
+    public function updatedCategoryTag(): void
+    {
+        $this->resetPage();
+        $this->perPage = 24;
+    }
+
     public function updatedEventTag(): void
     {
         $this->resetPage();
@@ -185,7 +194,7 @@ new #[Title('Gallery')] class extends Component {
     public function clearFilters(): void
     {
         $this->reset([
-            'search', 'dateFrom', 'dateTo', 'folderId', 'program', 'eventTag',
+            'search', 'dateFrom', 'dateTo', 'folderId', 'program', 'categoryTag', 'eventTag',
             'peopleTag', 'activityTag', 'environmentTag', 'compositionTag', 'locationTag',
             'marketingThemesTag', 'mediaType', 'tagStatus',
         ]);
@@ -335,6 +344,7 @@ new #[Title('Gallery')] class extends Component {
             'date_to' => $this->dateTo,
             'folder_id' => $this->folderId,
             'program' => $this->program,
+            'category_tag' => $this->categoryTag,
             'event_tag' => $this->eventTag,
             'people_tag' => $this->peopleTag,
             'activity_tag' => $this->activityTag,
@@ -451,7 +461,7 @@ new #[Title('Gallery')] class extends Component {
             ->partition(fn (Tag $tag): bool => $tag->category->ai_enabled);
 
         return collect([
-            __('Categories') => $categoryTags,
+            __('Folder tags') => $categoryTags,
             __('AI tags') => $aiTags,
         ]);
     }
@@ -474,6 +484,7 @@ new #[Title('Gallery')] class extends Component {
 
         @php($tagFilters = collect([
             'program' => ['program', __('Program')],
+            'categoryTag' => ['category', __('Category')],
             'eventTag' => ['event', __('Event')],
             'locationTag' => ['location', __('Location')],
             'peopleTag' => ['people', __('People')],
@@ -510,7 +521,7 @@ new #[Title('Gallery')] class extends Component {
                         </div>
                     @else
                         <div>
-                            <div id="category-filters-heading" class="text-sm font-semibold">{{ __('Categories') }}</div>
+                            <div id="category-filters-heading" class="text-sm font-semibold">{{ __('Folder tags') }}</div>
                             <p class="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{{ __('From Drive folders.') }}</p>
                         </div>
                     @endif
@@ -665,7 +676,7 @@ new #[Title('Gallery')] class extends Component {
                             <div class="truncate text-xs text-zinc-500">
                                 {{ $item->takenAtLabel() ?? __('No date') }}
                             </div>
-                            @php($cardTags = $item->mediaTags->filter(fn ($mt) => in_array($mt->status, [\App\Models\MediaTag::STATUS_CONFIRMED, \App\Models\MediaTag::STATUS_SUGGESTED], true) && in_array($mt->tag?->category?->key, ['program', 'event', 'location'], true)))
+                            @php($cardTags = $item->mediaTags->filter(fn ($mt) => in_array($mt->status, [\App\Models\MediaTag::STATUS_CONFIRMED, \App\Models\MediaTag::STATUS_SUGGESTED], true) && in_array($mt->tag?->category?->key, ['program', 'category', 'event', 'location'], true)))
                             @if ($cardTags->isNotEmpty())
                                 <div class="flex flex-wrap gap-1 pt-0.5">
                                     @foreach ($cardTags->take(3) as $cardTag)
@@ -772,7 +783,7 @@ new #[Title('Gallery')] class extends Component {
                         @php([$aiTags, $categoryTags] = $media->mediaTags->sortBy(fn ($t) => $t->tag->category->key.'-'.$t->tag->label_en)->partition(fn ($t) => $t->tag->category->ai_enabled)->all())
 
                         <div>
-                            <flux:heading size="sm">{{ __('Categories') }}</flux:heading>
+                            <flux:heading size="sm">{{ __('Folder tags') }}</flux:heading>
                             <div class="mt-2 space-y-2">
                                 @forelse ($categoryTags as $mediaTag)
                                     @include('pages.media.partials.tag-row')

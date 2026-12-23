@@ -176,7 +176,7 @@ new #[Title('Admin')] class extends Component {
     <section class="space-y-3">
         <flux:heading size="lg">{{ __('Current taxonomy') }}</flux:heading>
         @foreach ([
-            __('Categories (from Drive folders)') => $this->categories->where('ai_enabled', false),
+            __('Folder tags (from Drive folders)') => $this->categories->where('ai_enabled', false),
             __('AI tags (guessed from the image)') => $this->categories->where('ai_enabled', true),
         ] as $groupLabel => $groupFields)
             <flux:heading>{{ $groupLabel }}</flux:heading>

@@ -84,6 +84,7 @@ class Media extends Model
         ];
     }
 
+    /** @return BelongsTo<Folder, $this> */
     public function folder(): BelongsTo
     {
         return $this->belongsTo(Folder::class);

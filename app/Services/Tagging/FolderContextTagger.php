@@ -12,7 +12,7 @@ final class FolderContextTagger
     public function __construct(private readonly Taxonomy $taxonomy) {}
 
     /**
-     * Apply cheap folder-derived tags (program / place) without touching manual/rejected rows.
+     * Apply cheap folder-derived tags (program / category / place / event) without touching manual/rejected rows.
      */
     public function apply(Media $media): void
     {
@@ -23,6 +23,20 @@ final class FolderContextTagger
 
         if (filled($folder->program)) {
             $tag = $this->taxonomy->resolveTag('program', (string) $folder->program);
+            if ($tag !== null) {
+                $this->upsertFolderTag($media, $tag->id);
+            }
+        }
+
+        if (filled($folder->category)) {
+            $tag = $this->taxonomy->resolveTag('category', (string) $folder->category);
+            if ($tag !== null) {
+                $this->upsertFolderTag($media, $tag->id);
+            }
+        }
+
+        if (filled($folder->event)) {
+            $tag = $this->taxonomy->eventTagForFolder((string) $folder->event, $folder->year);
             if ($tag !== null) {
                 $this->upsertFolderTag($media, $tag->id);
             }

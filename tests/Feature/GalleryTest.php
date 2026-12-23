@@ -398,13 +398,13 @@ it('groups the bulk tag list and ignores tag statuses from old links', function 
         ->test('pages::media.gallery')
         ->assertSet('tagStatus', '')
         ->call('toggleSelect', $media->id)
-        ->assertSeeHtmlInOrder(['<optgroup label="Categories">', 'Program / Project: Alumni Program', '<optgroup label="AI tags">', 'People: Alumni']);
+        ->assertSeeHtmlInOrder(['<optgroup label="Folder tags">', 'Program / Project: Alumni Program', '<optgroup label="AI tags">', 'People: Alumni']);
 });
 
 it('shows both kinds of tag field on the admin page', function () {
     Livewire::actingAs(User::factory()->create())
         ->test('pages::admin.taxonomy')
-        ->assertSeeInOrder(['Categories (from Drive folders)', 'Alumni Program', 'AI tags (guessed from the image)', 'People']);
+        ->assertSeeInOrder(['Folder tags (from Drive folders)', 'Alumni Program', 'AI tags (guessed from the image)', 'People']);
 });
 
 it('shows only as much of the date as is known and where it came from', function (string $source, string $label, string $origin) {
@@ -435,4 +435,25 @@ it('includes year-only photos when the date range overlaps their year', function
         ->and($ids('2023-01-01', '2023-01-31'))->toBe([$yearOnly->id, $january->id])
         ->and($ids('2024-01-01', null))->toBe([])
         ->and($ids(null, '2022-12-31'))->toBe([]);
+});
+
+it('filters by folder category', function () {
+    $this->seed(TagTaxonomySeeder::class);
+    $staff = Media::factory()->create(['name' => 'staff-day.jpg', 'mime_type' => 'image/jpeg']);
+    Media::factory()->create(['name' => 'other.jpg', 'mime_type' => 'image/jpeg']);
+    MediaTag::query()->create([
+        'media_id' => $staff->id,
+        'tag_id' => Tag::query()->where('value', 'staff')->whereRelation('category', 'key', 'category')->value('id'),
+        'source' => MediaTag::SOURCE_FOLDER,
+        'confidence' => 1.0,
+        'status' => MediaTag::STATUS_CONFIRMED,
+    ]);
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->assertSee('Category')
+        ->assertSee('Staff (1)')
+        ->set('categoryTag', 'staff')
+        ->assertSee('staff-day.jpg')
+        ->assertDontSee('other.jpg');
 });

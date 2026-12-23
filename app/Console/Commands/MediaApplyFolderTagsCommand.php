@@ -15,7 +15,7 @@ class MediaApplyFolderTagsCommand extends Command
     protected $signature = 'media:apply-folder-tags
                             {--dry-run : Report what would be tagged without writing}';
 
-    protected $description = 'Copy each folder\'s program and location onto its files as folder tags (no AI, no intake change)';
+    protected $description = 'Copy each folder\'s program, category, event and location onto its files as folder tags (no AI, no intake change)';
 
     public function handle(Taxonomy $taxonomy, FolderContextTagger $folderContextTagger): int
     {
@@ -23,10 +23,13 @@ class MediaApplyFolderTagsCommand extends Command
 
         $folders = Folder::query()
             ->where(function ($query): void {
-                $query->whereNotNull('program')->orWhereNotNull('place');
+                $query->whereNotNull('program')
+                    ->orWhereNotNull('category')
+                    ->orWhereNotNull('event')
+                    ->orWhereNotNull('place');
             })
             ->orderBy('path')
-            ->get(['id', 'name', 'path', 'program', 'place']);
+            ->get(['id', 'name', 'path', 'year', 'program', 'category', 'event', 'place']);
 
         $rows = [];
         $unresolved = [];
@@ -50,6 +53,10 @@ class MediaApplyFolderTagsCommand extends Command
                 $unresolved['program: '.$folder->program] = true;
             }
 
+            if (filled($folder->category) && $taxonomy->resolveTag('category', (string) $folder->category) === null) {
+                $unresolved['category: '.$folder->category] = true;
+            }
+
             if (filled($folder->place) && $taxonomy->resolveTag('location', (string) $folder->place) === null) {
                 $unresolved['location: '.$folder->place] = true;
             }
@@ -57,6 +64,8 @@ class MediaApplyFolderTagsCommand extends Command
             $rows[] = [
                 $folder->path ?? $folder->name,
                 $folder->program ?? '-',
+                $folder->category ?? '-',
+                filled($folder->event) ? ($taxonomy->eventTagForFolder($folder->event, $folder->year)->label_en ?? '-') : '-',
                 $folder->place ?? '-',
                 $fileCount,
             ];
@@ -73,7 +82,7 @@ class MediaApplyFolderTagsCommand extends Command
             });
         }
 
-        $this->table(['Folder', 'Program', 'Location', 'Files'], $rows);
+        $this->table(['Folder', 'Program', 'Category', 'Event', 'Location', 'Files'], $rows);
 
         if ($unresolved !== []) {
             $this->warn('Not in the taxonomy, so skipped (add them in /admin or fix the folder name):');

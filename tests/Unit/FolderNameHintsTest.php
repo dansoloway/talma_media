@@ -71,3 +71,31 @@ it('returns nulls when no hints are present', function () {
         'place' => null,
     ]);
 });
+
+it('reads program, category, year and event from the folder position', function (array $names, array $expected) {
+    expect((new FolderNameHints)->parsePosition($names))->toBe(array_combine(['year', 'program', 'category', 'event'], $expected));
+})->with([
+    'full year' => [['v2', 'Full Year', '2026-27', 'PD Tuesday - Ben Shemen'], [2026, 'FY Program', null, 'PD Tuesday - Ben Shemen']],
+    'without the v2 folder' => [['Summer', '2026', 'קבלת שבת'], [2026, 'Summer Program', null, 'קבלת שבת']],
+    'program' => [['v2', 'Programs', 'Bnei Ayish', '2021-22'], [2021, 'Bnai Ayish', null, null]],
+    'program not known yet' => [['v2', 'Programs', 'New Thing', '2026-27', 'Launch'], [2026, 'New Thing', null, 'Launch']],
+    'below the event' => [['v2', 'Events', '2026', 'Teacher of the State NYC', 'Summer 2024 talk'], [2026, null, 'Events', 'Teacher of the State NYC']],
+    'staff' => [['v2', 'Staff', '2024'], [2024, null, 'Staff', null]],
+    'top folder' => [['v2', 'Programs'], [null, null, null, null]],
+]);
+
+it('ignores folders outside the agreed structure', function () {
+    expect((new FolderNameHints)->parsePosition(['2024 Summer SF', 'Ashkelon']))->toBeNull()
+        ->and((new FolderNameHints)->parsePosition(['v2']))->toBeNull();
+});
+
+it('recognizes Hebrew place names', function (string $name, ?string $place) {
+    expect((new FolderNameHints)->parse($name)['place'])->toBe($place);
+})->with([
+    ['קבלת שבת - בן שמן', 'Ben Shemen'],
+    ['חנוכה בבן שמן', 'Ben Shemen'],
+    ['טיול לאילת', 'Eilat'],
+    ['ביקור בירושלים 2026', 'Jerusalem'],
+    ['יום שלישי', null],
+    ['Be’er Sheva visit', "Be'er Sheva"],
+]);

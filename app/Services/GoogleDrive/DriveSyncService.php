@@ -431,11 +431,28 @@ final class DriveSyncService
         } while ($pageToken);
     }
 
+    /**
+     * @return list<string> Folder names from just below the Drive root down to $folder
+     */
+    private function namesBelowRoot(Folder $folder): array
+    {
+        $names = [];
+
+        for ($current = $folder; $current?->parent_id !== null; $current = $current->parent) {
+            array_unshift($names, $current->name);
+        }
+
+        return $names;
+    }
+
     private function upsertFolder(DriveFile $file, ?Folder $parent, string $path): Folder
     {
         $hints = $this->folderNameHints->parse((string) $file->getName());
-        $resolvedYear = $hints['year'] ?? $parent?->year;
-        $resolvedProgram = $hints['program'] ?? $parent?->program;
+        $position = $parent === null
+            ? null
+            : $this->folderNameHints->parsePosition([...$this->namesBelowRoot($parent), (string) $file->getName()]);
+        $resolvedYear = $position !== null ? $position['year'] : ($hints['year'] ?? $parent?->year);
+        $resolvedProgram = $position !== null ? $position['program'] : ($hints['program'] ?? $parent?->program);
         $resolvedPlace = $hints['place'] ?? $parent?->place;
         $existing = Folder::query()->where('drive_folder_id', $file->getId())->first();
 
@@ -449,6 +466,8 @@ final class DriveSyncService
             $attributes['year'] = $resolvedYear;
             $attributes['program'] = $resolvedProgram;
             $attributes['place'] = $resolvedPlace;
+            $attributes['category'] = $position['category'] ?? null;
+            $attributes['event'] = $position['event'] ?? null;
             $attributes['intake_status'] = Folder::INTAKE_PENDING;
         } elseif ($existing->isIntakePending()) {
             // While awaiting PM intake, refresh draft hints from Drive renames and parent inheritance.
@@ -461,6 +480,15 @@ final class DriveSyncService
             if ($resolvedPlace !== null) {
                 $attributes['place'] = $resolvedPlace;
             }
+            if ($position !== null) {
+                $attributes['program'] = $position['program'];
+                $attributes['category'] = $position['category'];
+                $attributes['event'] = $position['event'];
+            }
+        } elseif ($position !== null) {
+            // Folders approved before these fields existed never had them confirmed.
+            $attributes['category'] = $existing->category ?? $position['category'];
+            $attributes['event'] = $existing->event ?? $position['event'];
         }
         // Approved folders keep PM-confirmed year/program/place.
 

@@ -73,3 +73,21 @@ it('tags Bnai Ayish files with both the program and the location', function () {
 
     expect($categories->all())->toEqualCanonicalizing(['program:bnai_ayish', 'location:bnai_ayish']);
 });
+
+it('tags files with the folder category and the event named in the folder', function (string $event, int $year, array $expected) {
+    $folder = Folder::factory()->create([
+        'program' => null, 'place' => null, 'category' => 'Staff', 'event' => $event, 'year' => $year,
+    ]);
+    $photo = Media::factory()->create(['folder_id' => $folder->id]);
+
+    $this->artisan('media:apply-folder-tags')->assertSuccessful();
+
+    $tags = MediaTag::query()->with('tag')->where('media_id', $photo->id)->get()->map(fn (MediaTag $mediaTag): string => $mediaTag->tag->value);
+
+    expect($tags->all())->toEqualCanonicalizing(['staff', ...$expected]);
+})->with([
+    'known event' => ['February Purim Event', 2026, ['purim']],
+    'unknown event' => ['Picnic', 2026, []],
+    'event tag for that year' => ['TALMA Chanukah Party', 2024, ['chanukah_party_2024']],
+    'event tag for another year' => ['TALMA Chanukah Party', 2025, []],
+]);

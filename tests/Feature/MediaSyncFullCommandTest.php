@@ -144,3 +144,60 @@ it('inherits year and program from parent folders when subfolder omits them', fu
         ->and($child->program)->toBe('Summer Program')
         ->and($child->place)->toBe('Ashkelon');
 });
+
+it('reads the agreed folder structure, including for a folder that was moved into it', function () {
+    Queue::fake();
+
+    $folder = function (string $id, string $name): DriveFile {
+        $file = new DriveFile;
+        $file->setId($id);
+        $file->setName($name);
+        $file->setMimeType('application/vnd.google-apps.folder');
+
+        return $file;
+    };
+    $listing = function (DriveFile ...$files): FileList {
+        $list = new FileList;
+        $list->setFiles($files);
+
+        return $list;
+    };
+
+    // Approved by a PM before categories existed.
+    $approved = Folder::factory()->create([
+        'drive_folder_id' => 'party', 'name' => '2024 TALMA Chanukah Party', 'program' => null, 'place' => 'Jerusalem', 'year' => 2024,
+    ]);
+
+    $files = Mockery::mock(Files::class);
+    $files->shouldReceive('get')->once()->andReturn($folder('root-drive-id', 'Drive'));
+    $files->shouldReceive('listFiles')->times(5)->andReturn(
+        $listing($folder('v2', 'v2')),
+        $listing($folder('staff', 'Staff')),
+        $listing($folder('staff-2024', '2024')),
+        $listing($folder('party', 'TALMA Chanukah Party')),
+        $listing(),
+    );
+    $drive = Mockery::mock(Drive::class);
+    $drive->files = $files;
+
+    $this->app->instance(DriveSyncService::class, new DriveSyncService(
+        drive: $drive,
+        folderNameHints: new FolderNameHints,
+        metadataExtractor: new MediaMetadataExtractor,
+        folderIntakeAlerter: app(FolderIntakeAlerter::class),
+    ));
+
+    $this->artisan('media:sync-full', ['--folder' => 'root-drive-id', '--no-thumbnails' => true])->assertSuccessful();
+
+    expect(Folder::query()->where('drive_folder_id', 'staff-2024')->firstOrFail())
+        ->year->toBe(2024)
+        ->category->toBe('Staff')
+        ->program->toBeNull();
+
+    expect($approved->fresh())
+        ->path->toBe('Drive/v2/Staff/2024/TALMA Chanukah Party')
+        ->category->toBe('Staff')
+        ->event->toBe('TALMA Chanukah Party')
+        ->place->toBe('Jerusalem')
+        ->intake_status->toBe(Folder::INTAKE_APPROVED);
+});

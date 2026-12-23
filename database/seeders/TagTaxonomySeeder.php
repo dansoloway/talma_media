@@ -93,6 +93,22 @@ class TagTaxonomySeeder extends Seeder
                     ['value' => 'ambassadors', 'label_en' => 'Ambassadors', 'label_he' => 'שגרירים', 'synonyms' => ['Ambassadors']],
                     ['value' => 'community_activities', 'label_en' => 'Community Activities', 'label_he' => 'פעילויות קהילה', 'synonyms' => ['Community Activities', 'Community']],
                     ['value' => 'bnai_ayish', 'label_en' => 'Bnai Ayish', 'label_he' => 'בני עי״ש', 'synonyms' => ['Bnai Ayish', 'Bnei Ayish']],
+                    ['value' => 'we_speak', 'label_en' => 'We Speak', 'label_he' => 'We Speak', 'synonyms' => ['We Speak']],
+                    ['value' => 'adult_education', 'label_en' => 'Adult Education', 'label_he' => 'חינוך מבוגרים', 'synonyms' => ['Adult Education']],
+                    ['value' => 'talma_plus', 'label_en' => 'TALMA Plus', 'label_he' => 'טלמ״א פלוס', 'synonyms' => ['TALMA Plus']],
+                ],
+            ],
+            [
+                'key' => 'category',
+                'label_en' => 'Category',
+                'label_he' => 'קטגוריה',
+                'multi' => false,
+                'ai_enabled' => false,
+                'tags' => [
+                    ['value' => 'staff', 'label_en' => 'Staff', 'label_he' => 'צוות'],
+                    ['value' => 'events', 'label_en' => 'Events', 'label_he' => 'אירועים'],
+                    ['value' => 'conference', 'label_en' => 'Conference', 'label_he' => 'כנסים', 'synonyms' => ['Conferences']],
+                    ['value' => 'marketing', 'label_en' => 'Marketing', 'label_he' => 'שיווק'],
                 ],
             ],
             [
@@ -104,7 +120,7 @@ class TagTaxonomySeeder extends Seeder
                 'tags' => [
                     ['value' => 'alons_farewell_celebration', 'label_en' => "Alon's Farewell Celebration", 'label_he' => 'מסיבת פרידה מאלון', 'synonyms' => ["Alon's Farewell Celebration"]],
                     ['value' => 'chanukah_party_2024', 'label_en' => '2024 TALMA Chanukah Party', 'label_he' => 'מסיבת חנוכה 2024', 'synonyms' => ['2024 TALMA Chanukah Party', 'Chanukah Party']],
-                    ['value' => 'full_year_apartment_photos', 'label_en' => 'Full Year Apartment Photos', 'label_he' => 'תמונות דירות תוכנית שנתית', 'synonyms' => ['Full Year Apartment Photos']],
+                    ['value' => 'full_year_apartment_photos', 'label_en' => 'Full Year Apartment Photos', 'label_he' => 'תמונות דירות תוכנית שנתית', 'synonyms' => ['Full Year Apartment Photos', 'Apartment Photos']],
                     ['value' => 'purim', 'label_en' => 'Purim', 'label_he' => 'פורים', 'synonyms' => ['Purim', 'Purim Event']],
                     ['value' => 'talma_growth_week', 'label_en' => 'TALMA Growth Week', 'label_he' => 'שבוע צמיחה טלמ״א', 'synonyms' => ['TALMA Growth Week']],
                     ['value' => 'teacher_of_the_state', 'label_en' => 'Teacher of the State', 'label_he' => 'המורה של המדינה', 'synonyms' => ['Teacher of the State', 'Teachers of the State', 'Teacher of the Year', 'Teachers of the Year']],
