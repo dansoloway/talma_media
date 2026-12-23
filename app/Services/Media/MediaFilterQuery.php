@@ -5,10 +5,27 @@ declare(strict_types=1);
 namespace App\Services\Media;
 
 use App\Models\Media;
+use App\Models\MediaTag;
+use App\Models\Tag;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 final class MediaFilterQuery
 {
+    public const TAG_STATUSES = ['suggested', 'confirmed', 'untagged', 'stale'];
+
+    /** Tag category key => filter key. */
+    private const TAG_FILTERS = [
+        'program' => 'program',
+        'event' => 'event_tag',
+        'location' => 'location_tag',
+        'people' => 'people_tag',
+        'activity' => 'activity_tag',
+        'environment' => 'environment_tag',
+        'composition' => 'composition_tag',
+        'marketing_themes' => 'marketing_themes_tag',
+    ];
+
     /**
      * @param  array{
      *     search?: string|null,
@@ -60,16 +77,7 @@ final class MediaFilterQuery
             $query->where('folder_id', (int) $filters['folder_id']);
         }
 
-        foreach ([
-            'program' => 'program',
-            'event' => 'event_tag',
-            'location' => 'location_tag',
-            'people' => 'people_tag',
-            'activity' => 'activity_tag',
-            'environment' => 'environment_tag',
-            'composition' => 'composition_tag',
-            'marketing_themes' => 'marketing_themes_tag',
-        ] as $category => $key) {
+        foreach (self::TAG_FILTERS as $category => $key) {
             if (filled($filters[$key] ?? null)) {
                 $value = (string) $filters[$key];
                 $query->whereHas('mediaTags', function (Builder $q) use ($category, $value): void {
@@ -107,5 +115,103 @@ final class MediaFilterQuery
         }
 
         return $query->orderByDesc('taken_at')->orderByDesc('id');
+    }
+
+    /**
+     * Tags that still have results, per category, given every *other* active filter.
+     * A category ignores its own selection so staff can switch between its values.
+     *
+     * @param  array<string, mixed>  $filters  Same shape as build()
+     * @return Collection<string, Collection<int, Tag>> Tags carry a media_count attribute
+     */
+    public function tagOptions(array $filters): Collection
+    {
+        $selected = array_filter(
+            self::TAG_FILTERS,
+            fn (string $key): bool => filled($filters[$key] ?? null),
+        );
+
+        // Categories with nothing selected all share the same result set.
+        $options = $this->countTags($filters, array_keys(array_diff_key(self::TAG_FILTERS, $selected)));
+
+        foreach ($selected as $category => $key) {
+            $options = $options->merge($this->countTags([...$filters, $key => null], [$category]));
+        }
+
+        return $options;
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return Collection<int, int> Folder id => result count
+     */
+    public function folderCounts(array $filters): Collection
+    {
+        return $this->build([...$filters, 'folder_id' => null])
+            ->reorder()
+            ->toBase()
+            ->whereNotNull('folder_id')
+            ->groupBy('folder_id')
+            ->selectRaw('folder_id, count(*) as media_count')
+            ->pluck('media_count', 'folder_id')
+            ->map(fn (mixed $count): int => (int) $count);
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array{image: int, video: int}
+     */
+    public function mediaTypeCounts(array $filters): array
+    {
+        return [
+            'image' => $this->build([...$filters, 'media_type' => 'image'])->count(),
+            'video' => $this->build([...$filters, 'media_type' => 'video'])->count(),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @return array<string, int> Tag status => result count
+     */
+    public function tagStatusCounts(array $filters): array
+    {
+        $counts = [];
+
+        foreach (self::TAG_STATUSES as $status) {
+            $counts[$status] = $this->build([...$filters, 'tag_status' => $status])->count();
+        }
+
+        return $counts;
+    }
+
+    /**
+     * @param  array<string, mixed>  $filters
+     * @param  list<string>  $categories
+     * @return Collection<string, Collection<int, Tag>>
+     */
+    private function countTags(array $filters, array $categories): Collection
+    {
+        if ($categories === []) {
+            return collect();
+        }
+
+        $counts = MediaTag::query()
+            ->toBase()
+            ->whereIn('status', [MediaTag::STATUS_SUGGESTED, MediaTag::STATUS_CONFIRMED])
+            ->whereIn('media_id', $this->build($filters)->reorder()->select('media.id')->toBase())
+            ->groupBy('tag_id')
+            ->selectRaw('tag_id, count(*) as media_count')
+            ->pluck('media_count', 'tag_id');
+
+        return Tag::query()
+            ->join('tag_categories', 'tag_categories.id', '=', 'tags.category_id')
+            ->whereIn('tag_categories.key', $categories)
+            ->whereIn('tags.id', $counts->keys())
+            ->orderBy('tags.label_en')
+            ->select(['tags.*', 'tag_categories.key as category_key'])
+            ->get()
+            ->each(fn (Tag $tag) => $tag->setAttribute('media_count', (int) $counts[$tag->id]))
+            ->toBase()
+            ->groupBy('category_key');
     }
 }

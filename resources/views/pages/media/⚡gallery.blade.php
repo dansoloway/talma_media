@@ -5,7 +5,6 @@ use App\Models\Folder;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\Tag;
-use App\Models\TagCategory;
 use App\Services\Media\MediaFilterQuery;
 use App\Services\Tagging\ManualTagService;
 use Flux\Flux;
@@ -316,7 +315,15 @@ new #[Title('Gallery')] class extends Component {
     #[Computed]
     public function mediaItems()
     {
-        return app(MediaFilterQuery::class)->build([
+        return app(MediaFilterQuery::class)->build($this->filters())->paginate($this->perPage);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function filters(): array
+    {
+        return [
             'search' => $this->search,
             'date_from' => $this->dateFrom,
             'date_to' => $this->dateTo,
@@ -331,7 +338,7 @@ new #[Title('Gallery')] class extends Component {
             'marketing_themes_tag' => $this->marketingThemesTag,
             'media_type' => $this->mediaType,
             'tag_status' => $this->tagStatus,
-        ])->paginate($this->perPage);
+        ];
     }
 
     #[Computed]
@@ -359,7 +366,14 @@ new #[Title('Gallery')] class extends Component {
     #[Computed]
     public function folders()
     {
-        return Folder::query()->orderBy('path')->get(['id', 'name', 'path', 'program', 'place', 'year']);
+        $counts = app(MediaFilterQuery::class)->folderCounts($this->filters());
+
+        return Folder::query()
+            ->whereIn('id', $counts->keys())
+            ->when($this->folderId !== '', fn ($query) => $query->orWhere('id', (int) $this->folderId))
+            ->orderBy('path')
+            ->get(['id', 'name', 'path'])
+            ->each(fn (Folder $folder) => $folder->setAttribute('media_count', $counts->get($folder->id, 0)));
     }
 
     #[Computed]
@@ -372,14 +386,25 @@ new #[Title('Gallery')] class extends Component {
         return Folder::query()->find((int) $this->folderId);
     }
 
+    /**
+     * Options that still return media with the other active filters applied.
+     */
     #[Computed]
-    public function tagsByCategory()
+    public function tagOptions()
     {
-        return TagCategory::query()
-            ->with(['tags' => fn ($q) => $q->orderBy('label_en')])
-            ->orderBy('key')
-            ->get()
-            ->keyBy('key');
+        return app(MediaFilterQuery::class)->tagOptions($this->filters());
+    }
+
+    #[Computed]
+    public function mediaTypeCounts(): array
+    {
+        return app(MediaFilterQuery::class)->mediaTypeCounts($this->filters());
+    }
+
+    #[Computed]
+    public function tagStatusCounts(): array
+    {
+        return app(MediaFilterQuery::class)->tagStatusCounts($this->filters());
     }
 
     #[Computed]
@@ -408,12 +433,21 @@ new #[Title('Gallery')] class extends Component {
             'compositionTag' => ['composition', __('Composition')],
             'marketingThemesTag' => ['marketing_themes', __('Marketing themes')],
         ] as $property => [$categoryKey, $label])
-            <flux:select wire:model.live="{{ $property }}" :label="$label">
-                <flux:select.option value="">{{ __('Any') }}</flux:select.option>
-                @foreach ($this->tagsByCategory->get($categoryKey)?->tags ?? [] as $tag)
-                    <flux:select.option value="{{ $tag->value }}">{{ $tag->label_en }}</flux:select.option>
-                @endforeach
-            </flux:select>
+            @php($categoryTags = $this->tagOptions->get($categoryKey, collect()))
+            @php($selectedValue = $this->{$property})
+            @if ($categoryTags->isNotEmpty() || $selectedValue !== '')
+                <flux:select wire:key="filter-{{ $property }}" wire:model.live="{{ $property }}" :label="$label">
+                    <flux:select.option value="">{{ __('Any') }}</flux:select.option>
+                    @if ($selectedValue !== '' && ! $categoryTags->contains('value', $selectedValue))
+                        <flux:select.option wire:key="{{ $property }}-{{ $selectedValue }}" value="{{ $selectedValue }}">
+                            {{ $this->allTags->first(fn ($tag) => $tag->value === $selectedValue && $tag->category->key === $categoryKey)?->label_en ?? $selectedValue }} (0)
+                        </flux:select.option>
+                    @endif
+                    @foreach ($categoryTags as $tag)
+                        <flux:select.option wire:key="{{ $property }}-{{ $tag->value }}" value="{{ $tag->value }}">{{ $tag->label_en }} ({{ $tag->media_count }})</flux:select.option>
+                    @endforeach
+                </flux:select>
+            @endif
         @endforeach
 
         <div class="grid grid-cols-2 gap-3">
@@ -423,10 +457,16 @@ new #[Title('Gallery')] class extends Component {
 
         <flux:select wire:model.live="tagStatus" :label="__('Tag status')">
             <flux:select.option value="">{{ __('Any status') }}</flux:select.option>
-            <flux:select.option value="suggested">{{ __('Has AI suggestions') }}</flux:select.option>
-            <flux:select.option value="confirmed">{{ __('Confirmed only') }}</flux:select.option>
-            <flux:select.option value="untagged">{{ __('Untagged') }}</flux:select.option>
-            <flux:select.option value="stale">{{ __('Outdated / untagged AI') }}</flux:select.option>
+            @foreach ([
+                'suggested' => __('Has AI suggestions'),
+                'confirmed' => __('Confirmed only'),
+                'untagged' => __('Untagged'),
+                'stale' => __('Outdated / untagged AI'),
+            ] as $statusValue => $statusLabel)
+                @if ($this->tagStatusCounts[$statusValue] > 0 || $tagStatus === $statusValue)
+                    <flux:select.option wire:key="tagStatus-{{ $statusValue }}" value="{{ $statusValue }}">{{ $statusLabel }} ({{ $this->tagStatusCounts[$statusValue] }})</flux:select.option>
+                @endif
+            @endforeach
         </flux:select>
 
         <details class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700" @if ($folderId !== '') open @endif>
@@ -437,7 +477,7 @@ new #[Title('Gallery')] class extends Component {
                 <flux:select wire:model.live="folderId" :label="__('Drive folder')">
                     <flux:select.option value="">{{ __('Any folder') }}</flux:select.option>
                     @foreach ($this->folders as $folder)
-                        <flux:select.option value="{{ $folder->id }}">{{ $folder->path ?? $folder->name }}</flux:select.option>
+                        <flux:select.option wire:key="folder-{{ $folder->id }}" value="{{ $folder->id }}">{{ $folder->path ?? $folder->name }} ({{ $folder->media_count }})</flux:select.option>
                     @endforeach
                 </flux:select>
             </div>
@@ -468,11 +508,15 @@ new #[Title('Gallery')] class extends Component {
                         'video' => __('Videos'),
                         '' => __('All'),
                     ] as $typeValue => $typeLabel)
+                        @php($typeIsEmpty = $typeValue !== '' && $typeValue !== $mediaType && $this->mediaTypeCounts[$typeValue] === 0)
                         <button
                             type="button"
+                            @disabled($typeIsEmpty)
+                            @if ($typeIsEmpty) title="{{ __('Nothing here with the current filters') }}" @endif
                             wire:click="$set('mediaType', '{{ $typeValue }}')"
                             @class([
                                 'rounded-md px-3 py-1.5 text-xs font-medium transition',
+                                'disabled:cursor-not-allowed disabled:opacity-40',
                                 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-white' => $mediaType === $typeValue,
                                 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white' => $mediaType !== $typeValue,
                             ])
@@ -548,7 +592,8 @@ new #[Title('Gallery')] class extends Component {
             @empty
                 <div class="col-span-full rounded-xl border border-dashed border-zinc-300 p-10 text-center dark:border-zinc-600">
                     <flux:heading size="lg">{{ __('No media matched') }}</flux:heading>
-                    <flux:text class="mt-2">{{ __('Try clearing filters or syncing Drive again.') }}</flux:text>
+                    <flux:text class="mt-2">{{ __('Try a different search or date range, or clear the filters.') }}</flux:text>
+                    <flux:button class="mt-4" size="sm" wire:click="clearFilters">{{ __('Clear filters') }}</flux:button>
                 </div>
             @endforelse
         </div>

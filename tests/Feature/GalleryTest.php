@@ -212,3 +212,110 @@ it('defaults to photos only and lets staff toggle videos or all media', function
         ->assertSee('photo.jpg')
         ->assertSee('clip.mp4');
 });
+
+it('hides filter tags that have no matching media', function () {
+    $user = User::factory()->create();
+    $photo = Media::factory()->create(['name' => 'alumni-photo.jpg', 'mime_type' => 'image/jpeg']);
+    $alumniTag = Tag::query()->where('value', 'alumni')->firstOrFail();
+
+    MediaTag::query()->create([
+        'media_id' => $photo->id,
+        'tag_id' => $alumniTag->id,
+        'source' => MediaTag::SOURCE_FOLDER,
+        'confidence' => 1.0,
+        'status' => MediaTag::STATUS_CONFIRMED,
+    ]);
+
+    Livewire::actingAs($user)
+        ->test('pages::media.gallery')
+        ->assertSee('Alumni (1)')
+        ->assertDontSee('Ambassadors');
+});
+
+/**
+ * @param  list<array{string, string}>  $tags  Category key and tag value pairs
+ * @param  array<string, mixed>  $attributes
+ */
+function galleryMedia(array $tags, array $attributes = []): Media
+{
+    $media = Media::factory()->create(['mime_type' => 'image/jpeg', ...$attributes]);
+
+    foreach ($tags as [$category, $value]) {
+        MediaTag::query()->create([
+            'media_id' => $media->id,
+            'tag_id' => Tag::query()->where('value', $value)
+                ->whereHas('category', fn ($query) => $query->where('key', $category))
+                ->firstOrFail()->id,
+            'source' => MediaTag::SOURCE_FOLDER,
+            'confidence' => 1.0,
+            'status' => MediaTag::STATUS_CONFIRMED,
+        ]);
+    }
+
+    return $media;
+}
+
+it('narrows each filter by the others but keeps its own alternatives', function () {
+    galleryMedia([['program', 'summer_program'], ['location', 'eilat']]);
+    galleryMedia([['program', 'summer_program'], ['location', 'haifa']]);
+    galleryMedia([['program', 'fy_program'], ['location', 'eilat']]);
+    galleryMedia([['program', 'bnai_ayish'], ['location', 'bnai_ayish']]);
+
+    $options = app(MediaFilterQuery::class)
+        ->tagOptions(['program' => 'summer_program'])
+        ->map(fn ($tags) => $tags->pluck('media_count', 'value')->all());
+
+    expect($options['location'])->toEqual(['eilat' => 1, 'haifa' => 1])
+        ->and($options['program'])->toEqual(['fy_program' => 1, 'summer_program' => 2, 'bnai_ayish' => 1])
+        ->and($options)->not->toHaveKey('event');
+});
+
+it('never offers a filter option that leads to zero results', function () {
+    $folder = Folder::factory()->create();
+    galleryMedia([['program', 'summer_program'], ['location', 'eilat'], ['people', 'fellows']], ['folder_id' => $folder->id]);
+    galleryMedia([['program', 'fy_program'], ['location', 'eilat'], ['event', 'purim']]);
+    galleryMedia([['program', 'fy_program'], ['location', 'haifa']], ['mime_type' => 'video/mp4']);
+    galleryMedia([]);
+
+    $query = app(MediaFilterQuery::class);
+    $keys = ['program' => 'program', 'location' => 'location_tag', 'event' => 'event_tag', 'people' => 'people_tag'];
+
+    foreach ([[], ['program' => 'fy_program'], ['location_tag' => 'eilat'], ['media_type' => 'video'], ['tag_status' => 'confirmed', 'program' => 'fy_program'], ['tag_status' => 'untagged']] as $filters) {
+        foreach ($query->tagOptions($filters) as $category => $tags) {
+            foreach ($tags as $tag) {
+                expect($query->build([...$filters, $keys[$category] => $tag->value])->count())
+                    ->toBe($tag->media_count)->toBeGreaterThan(0);
+            }
+        }
+        foreach ($query->folderCounts($filters) as $folderId => $count) {
+            expect($query->build([...$filters, 'folder_id' => $folderId])->count())->toBe($count)->toBeGreaterThan(0);
+        }
+    }
+});
+
+it('updates the gallery dropdowns and media type buttons as filters change', function () {
+    $folder = Folder::factory()->create(['path' => 'Archive/Summer only']);
+    galleryMedia([['program', 'summer_program'], ['location', 'haifa']], ['folder_id' => $folder->id]);
+    galleryMedia([['program', 'fy_program'], ['location', 'eilat']]);
+    galleryMedia([['program', 'summer_program'], ['location', 'sderot']], ['mime_type' => 'video/mp4']);
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->assertSee(['Haifa (1)', 'Eilat (1)', 'Archive/Summer only (1)'])
+        ->assertDontSee('Sderot (')
+        ->set('program', 'fy_program')
+        ->assertSee(['Eilat (1)', 'Summer Program (1)', 'Nothing here with the current filters'])
+        ->assertDontSee(['Haifa (', 'Archive/Summer only'])
+        ->call('clearFilters')
+        ->assertSee('Haifa (1)');
+});
+
+it('keeps a selected filter visible when a search leaves it with no results', function () {
+    galleryMedia([['location', 'eilat']], ['name' => 'beach.jpg']);
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->set('locationTag', 'eilat')
+        ->set('search', 'no such file')
+        ->assertSee(['Eilat (0)', 'No media matched', 'Clear filters']);
+});
