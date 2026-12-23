@@ -14,7 +14,7 @@ use Prism\Prism\Schema\StringSchema;
 use Prism\Prism\ValueObjects\Media\Image;
 use RuntimeException;
 
-final class ClaudeMediaTagger
+final class AiMediaTagger
 {
     public function __construct(
         private readonly Taxonomy $taxonomy,
@@ -34,12 +34,17 @@ final class ClaudeMediaTagger
     {
         $model = (string) config('media.ai.model');
         $promptVersion = $this->prompt->version();
-        $provider = (string) config('media.ai.provider', 'anthropic');
+        $provider = $this->providerEnum((string) config('media.ai.provider', 'anthropic'));
         $timeout = (int) config('media.ai.timeout', 90);
 
+        if (blank(config("prism.providers.{$provider->value}.api_key"))) {
+            throw new RuntimeException('No API key is set for the media AI provider: '.$provider->value);
+        }
+
         $response = Prism::structured()
-            ->using($this->providerEnum($provider), $model)
-            ->withSchema($this->schema())
+            ->using($provider, $model)
+            ->withSchema($this->schema(requireAll: $provider === Provider::OpenAI))
+            ->withProviderOptions($this->providerOptions($provider))
             ->withSystemPrompt($this->prompt->systemPrompt($promptVersion))
             ->withPrompt(
                 $this->userPrompt($media),
@@ -49,8 +54,9 @@ final class ClaudeMediaTagger
             ->asStructured();
 
         $structured = $response->structured;
-        if (! is_array($structured)) {
-            throw new RuntimeException('Claude returned empty structured output for media #'.$media->id);
+        // A refusal comes back as an empty array.
+        if (! is_array($structured) || $structured === []) {
+            throw new RuntimeException('The AI returned empty structured output for media #'.$media->id);
         }
 
         return [
@@ -66,11 +72,34 @@ final class ClaudeMediaTagger
     {
         return match ($provider) {
             'anthropic' => Provider::Anthropic,
+            'openai' => Provider::OpenAI,
             default => throw new RuntimeException('Unsupported media AI provider: '.$provider),
         };
     }
 
-    private function schema(): ObjectSchema
+    /**
+     * @return array<string, mixed>
+     */
+    private function providerOptions(Provider $provider): array
+    {
+        if ($provider !== Provider::OpenAI) {
+            return [];
+        }
+
+        $effort = config('media.ai.openai_reasoning_effort');
+
+        return [
+            'schema' => ['strict' => true],
+            // These are photos of students: do not keep them for later retrieval.
+            'store' => false,
+            ...(filled($effort) ? ['reasoning' => ['effort' => $effort]] : []),
+        ];
+    }
+
+    /**
+     * @param  bool  $requireAll  OpenAI's strict mode needs every property listed as required
+     */
+    private function schema(bool $requireAll): ObjectSchema
     {
         $tagSchema = new ObjectSchema(
             name: 'tag',
@@ -91,7 +120,7 @@ final class ClaudeMediaTagger
                 new StringSchema('value', 'Suggested new tag value'),
                 new StringSchema('reason', 'Why this tag may be useful'),
             ],
-            requiredFields: ['category', 'value'],
+            requiredFields: $requireAll ? ['category', 'value', 'reason'] : ['category', 'value'],
         );
 
         return new ObjectSchema(
@@ -111,7 +140,9 @@ final class ClaudeMediaTagger
                     items: $suggestionSchema,
                 ),
             ],
-            requiredFields: ['caption', 'tags'],
+            requiredFields: $requireAll
+                ? ['caption', 'visible_text', 'tags', 'new_tag_suggestions']
+                : ['caption', 'tags'],
         );
     }
 

@@ -61,8 +61,14 @@ return [
     */
 
     'ai' => [
+        // "anthropic" or "openai". The model must belong to the chosen provider.
         'provider' => env('MEDIA_AI_PROVIDER', 'anthropic'),
-        'model' => env('MEDIA_AI_MODEL', 'claude-haiku-4-5-20251001'),
+        'model' => env('MEDIA_AI_MODEL') ?: match (env('MEDIA_AI_PROVIDER', 'anthropic')) {
+            'openai' => 'gpt-6.1-terra',
+            default => 'claude-haiku-4-5-20251001',
+        },
+        // OpenAI only. Leave empty for models without reasoning support.
+        'openai_reasoning_effort' => env('MEDIA_AI_OPENAI_REASONING_EFFORT', 'low'),
         /*
          * Prompt tweak loop:
          * 1. Copy resources/ai-prompts/media-tagging/v1.txt → v2.txt and edit.

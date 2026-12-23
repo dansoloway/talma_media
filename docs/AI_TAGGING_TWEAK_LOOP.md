@@ -1,6 +1,6 @@
 # AI tagging tweak loop
 
-How to improve Claude photo tagging without MCP or ad-hoc chat wiring. Production tagging stays in Laravel jobs (`TagMedia` → Anthropic via Prism). This loop is for iterating on the prompt safely.
+How to improve AI photo tagging without MCP or ad-hoc chat wiring. Production tagging stays in Laravel jobs (`TagMedia` → Anthropic or OpenAI via Prism). This loop is for iterating on the prompt safely.
 
 ## Pieces
 
@@ -20,6 +20,19 @@ Ground truth for scoring:
 - **Negative gold:** tags with `status = rejected` (AI must not re-propose these)
 
 Manual tags and rejected tags are never overwritten on re-tag.
+
+## Switching provider
+
+```env
+MEDIA_AI_PROVIDER=openai
+MEDIA_AI_MODEL=gpt-6.1-terra
+OPENAI_API_KEY=
+```
+
+- Use `MEDIA_AI_PROVIDER=anthropic` with a Claude model to switch back.
+- Compare both on the same reviewed photos before a large run: `php artisan media:evaluate-prompt --limit=20`.
+- **Student photos:** in OpenAI's data controls, keep sharing of inputs and outputs **disabled** for the project behind the key. OpenAI's free *daily tokens* require that sharing, so do not use them here. Prepaid or promotional credits do not.
+- Photos already tagged on the current prompt version are not re-tagged by `--stale` when only the provider changes.
 
 ## Workflow
 

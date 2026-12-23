@@ -11,7 +11,7 @@ class TaggingPreview
 {
     public function __construct(
         private readonly DriveSyncService $driveSync,
-        private readonly ClaudeMediaTagger $claudeMediaTagger,
+        private readonly AiMediaTagger $aiMediaTagger,
         private readonly AiTagResponseValidator $validator,
     ) {}
 
@@ -41,7 +41,7 @@ class TaggingPreview
             (int) config('media.ai.vision_max_edge', 1600),
         );
 
-        $result = $this->claudeMediaTagger->tag($media, $imageBytes);
+        $result = $this->aiMediaTagger->tag($media, $imageBytes);
         $validated = $this->validator->validate($result['structured']);
 
         return [
