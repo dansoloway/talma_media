@@ -31,7 +31,11 @@ function fakeOpenAiAnswer(array $content): void
             'status' => 'completed',
             'content' => [$content],
         ]],
-        'usage' => ['input_tokens' => 1200, 'output_tokens' => 80],
+        'usage' => [
+            'input_tokens' => 1200,
+            'input_tokens_details' => ['cached_tokens' => 400, 'cache_write_tokens' => 700],
+            'output_tokens' => 80,
+        ],
     ])]);
 }
 

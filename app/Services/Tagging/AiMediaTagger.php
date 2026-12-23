@@ -63,8 +63,11 @@ final class AiMediaTagger
             'structured' => $structured,
             'model' => $model,
             'prompt_version' => $promptVersion,
-            'input_tokens' => $response->usage->promptTokens ?? null,
-            'output_tokens' => $response->usage->completionTokens ?? null,
+            // Prism leaves cached tokens out of promptTokens, so add them back.
+            'input_tokens' => $response->usage->promptTokens
+                + (int) $response->usage->cacheWriteInputTokens
+                + (int) $response->usage->cacheReadInputTokens,
+            'output_tokens' => $response->usage->completionTokens,
         ];
     }
 
