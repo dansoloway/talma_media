@@ -14,25 +14,29 @@ use Illuminate\Database\Seeder;
  */
 class TagTaxonomySeeder extends Seeder
 {
+    /**
+     * Tags that were removed on purpose. Every other tag missing from this seeder
+     * is kept, so values staff added in the app survive a re-seed.
+     *
+     * @var array<string, list<string>>
+     */
+    private const RETIRED_TAGS = [
+        'event' => ['teacher_of_the_year'],
+    ];
+
     public function run(): void
     {
-        $keepCategoryKeys = [];
-
         foreach ($this->taxonomy() as $categoryData) {
             $tags = $categoryData['tags'];
             unset($categoryData['tags']);
-
-            $keepCategoryKeys[] = $categoryData['key'];
 
             $category = TagCategory::query()->updateOrCreate(
                 ['key' => $categoryData['key']],
                 $categoryData,
             );
 
-            $keepTagIds = [];
-
             foreach ($tags as $tag) {
-                $model = Tag::query()->updateOrCreate(
+                Tag::query()->updateOrCreate(
                     [
                         'category_id' => $category->id,
                         'value' => $tag['value'],
@@ -43,33 +47,17 @@ class TagTaxonomySeeder extends Seeder
                         'synonyms' => $tag['synonyms'] ?? null,
                     ],
                 );
-
-                $keepTagIds[] = $model->id;
             }
 
-            $obsoleteTagIds = Tag::query()
+            $retiredTagIds = Tag::query()
                 ->where('category_id', $category->id)
-                ->when($keepTagIds !== [], fn ($q) => $q->whereNotIn('id', $keepTagIds))
-                ->when($keepTagIds === [], fn ($q) => $q)
+                ->whereIn('value', self::RETIRED_TAGS[$category->key] ?? [])
                 ->pluck('id');
 
-            if ($obsoleteTagIds->isNotEmpty()) {
-                MediaTag::query()->whereIn('tag_id', $obsoleteTagIds)->delete();
-                Tag::query()->whereIn('id', $obsoleteTagIds)->delete();
+            if ($retiredTagIds->isNotEmpty()) {
+                MediaTag::query()->whereIn('tag_id', $retiredTagIds)->delete();
+                Tag::query()->whereIn('id', $retiredTagIds)->delete();
             }
-        }
-
-        $obsoleteCategories = TagCategory::query()
-            ->whereNotIn('key', $keepCategoryKeys)
-            ->get();
-
-        foreach ($obsoleteCategories as $category) {
-            $tagIds = $category->tags()->pluck('id');
-            if ($tagIds->isNotEmpty()) {
-                MediaTag::query()->whereIn('tag_id', $tagIds)->delete();
-                Tag::query()->whereIn('id', $tagIds)->delete();
-            }
-            $category->delete();
         }
     }
 

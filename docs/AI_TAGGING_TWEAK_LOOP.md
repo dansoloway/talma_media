@@ -67,6 +67,7 @@ OPENAI_API_KEY=
    - **Missed / extra** — guide the next prompt edit (people, activity, environment, composition, etc.)
 
 Taxonomy source of truth: `docs/tagging schema - Sheet1.csv` (seeded by `TagTaxonomySeeder`).
+Staff can add more values in `/admin` or from a photo's details. Re-running the seeder keeps those values; list a tag in `RETIRED_TAGS` to remove it.
 
 ## Staff upload + PM intake (intake-first)
 

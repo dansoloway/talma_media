@@ -162,8 +162,15 @@ new #[Title('Admin')] class extends Component {
             <flux:heading size="lg">{{ __('Add / update tag') }}</flux:heading>
             <flux:select wire:model="tagCategoryId" :label="__('Tag field')">
                 <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
-                @foreach ($this->categories as $category)
-                    <flux:select.option value="{{ $category->id }}">{{ $category->label_en }}</flux:select.option>
+                @foreach ([
+                    __('AI tags') => $this->categories->where('ai_enabled', true),
+                    __('Folder tags') => $this->categories->where('ai_enabled', false),
+                ] as $groupLabel => $groupFields)
+                    <optgroup label="{{ $groupLabel }}">
+                        @foreach ($groupFields as $category)
+                            <flux:select.option value="{{ $category->id }}">{{ $category->label_en }}</flux:select.option>
+                        @endforeach
+                    </optgroup>
                 @endforeach
             </flux:select>
             <flux:input wire:model="tagValue" :label="__('Value')" placeholder="summer" />
@@ -176,8 +183,8 @@ new #[Title('Admin')] class extends Component {
     <section class="space-y-3">
         <flux:heading size="lg">{{ __('Current taxonomy') }}</flux:heading>
         @foreach ([
-            __('Folder tags (from Drive folders)') => $this->categories->where('ai_enabled', false),
             __('AI tags (guessed from the image)') => $this->categories->where('ai_enabled', true),
+            __('Folder tags (from Drive folders)') => $this->categories->where('ai_enabled', false),
         ] as $groupLabel => $groupFields)
             <flux:heading>{{ $groupLabel }}</flux:heading>
             <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

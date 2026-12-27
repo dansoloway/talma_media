@@ -82,6 +82,14 @@ new #[Title('Gallery')] class extends Component {
 
     public string $addTagId = '';
 
+    public bool $showNewTag = false;
+
+    public string $newTagCategoryId = '';
+
+    public string $newTagLabelEn = '';
+
+    public string $newTagLabelHe = '';
+
     public function mount(): void
     {
         // Old bookmarks may carry a status that no longer exists.
@@ -211,6 +219,7 @@ new #[Title('Gallery')] class extends Component {
     {
         $this->selectedMediaId = $mediaId;
         $this->addTagId = '';
+        $this->cancelNewTag();
         $this->retagQueued = false;
         $this->showAiRaw = false;
         $this->showDetail = true;
@@ -220,6 +229,7 @@ new #[Title('Gallery')] class extends Component {
     {
         $this->selectedMediaId = null;
         $this->showDetail = false;
+        $this->cancelNewTag();
         $this->retagQueued = false;
         $this->showAiRaw = false;
     }
@@ -228,6 +238,7 @@ new #[Title('Gallery')] class extends Component {
     {
         if (! $value) {
             $this->selectedMediaId = null;
+            $this->cancelNewTag();
             $this->retagQueued = false;
             $this->showAiRaw = false;
         }
@@ -278,6 +289,62 @@ new #[Title('Gallery')] class extends Component {
         $manualTags->add($media, $tag, Auth::user());
         $this->addTagId = '';
         Flux::toast(variant: 'success', text: __('Tag added.'));
+    }
+
+    public function startNewTag(): void
+    {
+        $this->showNewTag = true;
+    }
+
+    public function cancelNewTag(): void
+    {
+        $this->reset(['showNewTag', 'newTagCategoryId', 'newTagLabelEn', 'newTagLabelHe']);
+        $this->resetValidation(['newTagCategoryId', 'newTagLabelEn', 'newTagLabelHe']);
+    }
+
+    public function createTagForSelectedMedia(ManualTagService $manualTags): void
+    {
+        if ($this->selectedMediaId === null) {
+            return;
+        }
+
+        $validated = $this->validate([
+            'newTagCategoryId' => ['required', 'exists:tag_categories,id'],
+            'newTagLabelEn' => ['required', 'string', 'max:100', function (string $attribute, mixed $value, \Closure $fail): void {
+                if (ManualTagService::valueFor((string) $value) === '') {
+                    $fail(__('Use at least one letter or number.'));
+                }
+            }],
+            'newTagLabelHe' => ['required', 'string', 'max:100'],
+        ], [
+            'newTagCategoryId.required' => __('Choose a tag field.'),
+        ], attributes: [
+            'newTagCategoryId' => __('tag field'),
+            'newTagLabelEn' => __('English label'),
+            'newTagLabelHe' => __('Hebrew label'),
+        ]);
+
+        $media = Media::query()->findOrFail($this->selectedMediaId);
+        $category = TagCategory::query()->findOrFail((int) $validated['newTagCategoryId']);
+
+        $tag = $manualTags->createAndAdd(
+            $media,
+            $category,
+            $validated['newTagLabelEn'],
+            $validated['newTagLabelHe'],
+            Auth::user(),
+        );
+
+        $this->cancelNewTag();
+        unset($this->allTags, $this->tagChoices, $this->selectedMedia, $this->tagOptions, $this->mediaItems, $this->tagStatusCounts);
+
+        $name = $category->label_en.': '.$tag->label_en;
+
+        Flux::toast(variant: 'success', text: match (true) {
+            ! $tag->wasRecentlyCreated => __(':tag already existed and was added to this photo.', ['tag' => $name]),
+            $category->ai_enabled => __(':tag created and added. AI can use it from the next tagging run.', ['tag' => $name]),
+            default => __(':tag created and added.', ['tag' => $name]),
+        });
     }
 
     public function confirmAllSuggested(ManualTagService $manualTags): void
@@ -461,8 +528,22 @@ new #[Title('Gallery')] class extends Component {
             ->partition(fn (Tag $tag): bool => $tag->category->ai_enabled);
 
         return collect([
-            __('Folder tags') => $categoryTags,
             __('AI tags') => $aiTags,
+            __('Folder tags') => $categoryTags,
+        ]);
+    }
+
+    #[Computed]
+    public function tagFieldChoices()
+    {
+        [$aiFields, $folderFields] = TagCategory::query()
+            ->orderBy('label_en')
+            ->get()
+            ->partition(fn (TagCategory $category): bool => $category->ai_enabled);
+
+        return collect([
+            __('AI tags') => $aiFields,
+            __('Folder tags') => $folderFields,
         ]);
     }
 
@@ -721,9 +802,6 @@ new #[Title('Gallery')] class extends Component {
                             @if ($media->takenAtSourceLabel())
                                 ({{ __($media->takenAtSourceLabel()) }})
                             @endif
-                            @if ($media->folder?->path)
-                                · {{ $media->folder->path }}
-                            @endif
                         </flux:text>
                     </div>
                     <div class="flex flex-wrap gap-2">
@@ -773,25 +851,7 @@ new #[Title('Gallery')] class extends Component {
                     </div>
 
                     <div class="space-y-4">
-                        @if ($media->caption)
-                            <div>
-                                <flux:heading size="sm">{{ __('Caption') }}</flux:heading>
-                                <flux:text class="mt-1 whitespace-pre-wrap">{{ $media->caption }}</flux:text>
-                            </div>
-                        @endif
-
                         @php([$aiTags, $categoryTags] = $media->mediaTags->sortBy(fn ($t) => $t->tag->category->key.'-'.$t->tag->label_en)->partition(fn ($t) => $t->tag->category->ai_enabled)->all())
-
-                        <div>
-                            <flux:heading size="sm">{{ __('Folder tags') }}</flux:heading>
-                            <div class="mt-2 space-y-2">
-                                @forelse ($categoryTags as $mediaTag)
-                                    @include('pages.media.partials.tag-row')
-                                @empty
-                                    <flux:text>{{ __('No program, event or location yet.') }}</flux:text>
-                                @endforelse
-                            </div>
-                        </div>
 
                         <div class="rounded-lg border border-violet-300 bg-violet-50 p-3 dark:border-violet-700 dark:bg-violet-950/40">
                             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -827,6 +887,62 @@ new #[Title('Gallery')] class extends Component {
                             </flux:select>
                             <flux:button variant="primary" wire:click="addTagToSelectedMedia">{{ __('Add') }}</flux:button>
                         </div>
+
+                        @if ($showNewTag)
+                            <form wire:submit="createTagForSelectedMedia" class="space-y-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+                                <div>
+                                    <flux:heading size="sm">{{ __('New tag value') }}</flux:heading>
+                                    <p class="mt-1 text-xs text-zinc-500">{{ __('Adds a new option to an existing tag field and tags this photo with it.') }}</p>
+                                </div>
+                                <flux:select wire:model="newTagCategoryId" :label="__('Tag field')">
+                                    <flux:select.option value="">{{ __('Choose…') }}</flux:select.option>
+                                    @foreach ($this->tagFieldChoices as $groupLabel => $groupFields)
+                                        <optgroup label="{{ $groupLabel }}">
+                                            @foreach ($groupFields as $field)
+                                                <flux:select.option value="{{ $field->id }}">{{ $field->label_en }}</flux:select.option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endforeach
+                                </flux:select>
+                                <div class="grid gap-3 sm:grid-cols-2">
+                                    <flux:input wire:model="newTagLabelEn" :label="__('Label (EN)')" placeholder="Zoom" />
+                                    <flux:input wire:model="newTagLabelHe" :label="__('Label (HE)')" placeholder="זום" dir="rtl" />
+                                </div>
+                                <div class="flex gap-2">
+                                    <flux:button type="submit" size="sm" variant="primary">{{ __('Create and add') }}</flux:button>
+                                    <flux:button type="button" size="sm" variant="ghost" wire:click="cancelNewTag">{{ __('Cancel') }}</flux:button>
+                                </div>
+                            </form>
+                        @else
+                            <div class="-mt-2">
+                                <flux:button size="sm" variant="ghost" icon="plus" wire:click="startNewTag">{{ __('Create a new tag value') }}</flux:button>
+                            </div>
+                        @endif
+
+                        @if ($media->caption)
+                            <div>
+                                <flux:heading size="sm">{{ __('Caption') }}</flux:heading>
+                                <flux:text class="mt-1 whitespace-pre-wrap">{{ $media->caption }}</flux:text>
+                            </div>
+                        @endif
+
+                        <details wire:key="folder-details-{{ $media->id }}" wire:ignore.self class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+                            <summary class="cursor-pointer text-sm font-medium text-zinc-600 dark:text-zinc-300">
+                                {{ __('Folder details') }}
+                            </summary>
+                            <div class="mt-3 space-y-3">
+                                @if ($media->folder)
+                                    <p class="break-words text-xs text-zinc-500">{{ $media->folder->path ?? $media->folder->name }}</p>
+                                @endif
+                                <div class="space-y-2">
+                                    @forelse ($categoryTags as $mediaTag)
+                                        @include('pages.media.partials.tag-row')
+                                    @empty
+                                        <flux:text>{{ __('No program, event or location yet.') }}</flux:text>
+                                    @endforelse
+                                </div>
+                            </div>
+                        </details>
 
                         @if ($media->ai_raw)
                             <div>

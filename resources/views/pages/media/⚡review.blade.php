@@ -121,7 +121,7 @@ new #[Title('Review queue')] class extends Component {
 
     <section class="space-y-3">
         <flux:heading size="lg">{{ __('New AI tag ideas') }}</flux:heading>
-        <flux:text>{{ __('Tags AI proposed that are not on the list yet. Add them under Admin when useful.') }}</flux:text>
+        <flux:text>{{ __('Tags AI proposed that are not on the list yet. Add useful ones from the photo or under Admin.') }}</flux:text>
 
         <div class="space-y-2">
             @forelse ($this->newTagSuggestions as $index => $row)

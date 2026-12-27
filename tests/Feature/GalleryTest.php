@@ -7,8 +7,10 @@ use App\Models\Folder;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\Tag;
+use App\Models\TagCategory;
 use App\Models\User;
 use App\Services\Media\MediaFilterQuery;
+use App\Services\Tagging\Taxonomy;
 use Database\Seeders\TagTaxonomySeeder;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -384,7 +386,7 @@ it('separates categories from AI tags in the photo details and lets staff check 
     Livewire::actingAs(User::factory()->create())
         ->test('pages::media.gallery')
         ->call('openMedia', $media->id)
-        ->assertSeeHtmlInOrder(['Program / Project:', 'Summer Program', 'From Drive folder', 'People:', 'Fellows', 'AI guess', '90% sure'])
+        ->assertSeeHtmlInOrder(['People:', 'Fellows', 'AI guess', '90% sure', 'Add tag', 'Folder details', 'Program / Project:', 'Summer Program', 'From Drive folder'])
         ->call('confirmTag', $guess->id)
         ->assertSeeInOrder(['People:', 'Fellows', 'Checked by staff'])
         ->assertDontSee('90% sure');
@@ -398,13 +400,64 @@ it('groups the bulk tag list and ignores tag statuses from old links', function 
         ->test('pages::media.gallery')
         ->assertSet('tagStatus', '')
         ->call('toggleSelect', $media->id)
-        ->assertSeeHtmlInOrder(['<optgroup label="Folder tags">', 'Program / Project: Alumni Program', '<optgroup label="AI tags">', 'People: Alumni']);
+        ->assertSeeHtmlInOrder(['<optgroup label="AI tags">', 'People: Alumni', '<optgroup label="Folder tags">', 'Program / Project: Alumni Program']);
 });
 
 it('shows both kinds of tag field on the admin page', function () {
     Livewire::actingAs(User::factory()->create())
         ->test('pages::admin.taxonomy')
-        ->assertSeeInOrder(['Folder tags (from Drive folders)', 'Alumni Program', 'AI tags (guessed from the image)', 'People']);
+        ->assertSeeInOrder(['AI tags (guessed from the image)', 'People', 'Folder tags (from Drive folders)', 'Alumni Program']);
+});
+
+it('creates a new tag value from the photo and keeps it after re-seeding', function () {
+    $media = galleryMedia([]);
+    $environment = TagCategory::query()->where('key', 'environment')->firstOrFail();
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->call('openMedia', $media->id)
+        ->call('startNewTag')
+        ->call('createTagForSelectedMedia')
+        ->assertHasErrors(['newTagCategoryId', 'newTagLabelEn', 'newTagLabelHe'])
+        ->set('newTagCategoryId', (string) $environment->id)
+        ->set('newTagLabelEn', 'Zoom')
+        ->set('newTagLabelHe', 'זום')
+        ->call('createTagForSelectedMedia')
+        ->assertHasNoErrors()
+        ->assertSet('showNewTag', false)
+        ->assertSee('Environment: Zoom');
+
+    $this->seed(TagTaxonomySeeder::class);
+
+    $mediaTag = MediaTag::query()->with('tag')->where('media_id', $media->id)->sole();
+
+    expect($mediaTag->tag->value)->toBe('zoom')
+        ->and($mediaTag->tag->label_he)->toBe('זום')
+        ->and($mediaTag->source)->toBe(MediaTag::SOURCE_MANUAL)
+        ->and($mediaTag->status)->toBe(MediaTag::STATUS_CONFIRMED)
+        ->and(app(Taxonomy::class)->aiAllowedValues()['environment'])->toContain('zoom');
+});
+
+it('reuses an existing tag value instead of creating a duplicate', function () {
+    $media = galleryMedia([]);
+    $environment = TagCategory::query()->where('key', 'environment')->firstOrFail();
+    $before = Tag::query()->count();
+
+    Livewire::actingAs(User::factory()->create())
+        ->test('pages::media.gallery')
+        ->call('openMedia', $media->id)
+        ->call('startNewTag')
+        ->set('newTagCategoryId', (string) $environment->id)
+        ->set('newTagLabelEn', 'classroom')
+        ->set('newTagLabelHe', 'אחר')
+        ->call('createTagForSelectedMedia')
+        ->assertHasNoErrors();
+
+    $mediaTag = MediaTag::query()->with('tag')->where('media_id', $media->id)->sole();
+
+    expect(Tag::query()->count())->toBe($before)
+        ->and($mediaTag->tag->value)->toBe('classroom')
+        ->and($mediaTag->tag->label_he)->toBe('כיתה');
 });
 
 it('shows only as much of the date as is known and where it came from', function (string $source, string $label, string $origin) {

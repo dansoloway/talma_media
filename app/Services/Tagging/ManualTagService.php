@@ -7,8 +7,11 @@ namespace App\Services\Tagging;
 use App\Models\Media;
 use App\Models\MediaTag;
 use App\Models\Tag;
+use App\Models\TagCategory;
 use App\Models\User;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 final class ManualTagService
 {
@@ -45,6 +48,37 @@ final class ManualTagService
                 'by_user' => $user->id,
             ],
         );
+    }
+
+    /**
+     * Add a new value to an existing tag field and tag this media with it.
+     * A value that already exists in the field is reused unchanged.
+     */
+    public function createAndAdd(Media $media, TagCategory $category, string $labelEn, string $labelHe, User $user): Tag
+    {
+        $labelEn = trim($labelEn);
+        $value = self::valueFor($labelEn);
+
+        return DB::transaction(function () use ($media, $category, $labelEn, $labelHe, $user, $value): Tag {
+            $taxonomy = new Taxonomy;
+            $tag = $taxonomy->resolveTag($category->key, $labelEn)
+                ?? $taxonomy->resolveTag($category->key, $value)
+                ?? Tag::query()->create([
+                    'category_id' => $category->id,
+                    'value' => $value,
+                    'label_en' => $labelEn,
+                    'label_he' => trim($labelHe),
+                ]);
+
+            $this->add($media, $tag, $user);
+
+            return $tag;
+        });
+    }
+
+    public static function valueFor(string $label): string
+    {
+        return Str::limit(Str::slug($label, '_'), 80, '');
     }
 
     /**
