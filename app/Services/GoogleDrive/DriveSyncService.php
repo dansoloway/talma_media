@@ -17,6 +17,8 @@ use Google\Service\Drive\DriveFile;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\StreamInterface;
+use RuntimeException;
 use UnexpectedValueException;
 
 final class DriveSyncService
@@ -239,7 +241,7 @@ final class DriveSyncService
             $folder->markIntakePending();
         }
 
-        if ($dispatchThumbnails && $media->isImage() && blank($media->thumb_path)) {
+        if ($dispatchThumbnails && $media->canHaveThumbnail() && blank($media->thumb_path)) {
             GenerateThumbnail::dispatch($media->id);
             $counts['thumbnails_dispatched']++;
         }
@@ -421,7 +423,7 @@ final class DriveSyncService
                 $media = $this->upsertMedia($file, $folder);
                 $counts['media']++;
 
-                if ($dispatchThumbnails && $media->isImage() && blank($media->thumb_path)) {
+                if ($dispatchThumbnails && $media->canHaveThumbnail() && blank($media->thumb_path)) {
                     GenerateThumbnail::dispatch($media->id);
                     $counts['thumbnails_dispatched']++;
                 }
@@ -548,6 +550,75 @@ final class DriveSyncService
 
     public function downloadThumbnailBytes(string $driveFileId, int $preferredSize = 1600): string
     {
+        $poster = $this->fetchDriveThumbnailBytes($driveFileId, $preferredSize);
+
+        if ($poster !== null) {
+            return $poster;
+        }
+
+        return $this->downloadOriginalBytes($driveFileId);
+    }
+
+    /**
+     * Drive-generated poster frame for a video. Never downloads the original video.
+     */
+    public function downloadPosterBytes(string $driveFileId, int $preferredSize = 1600): string
+    {
+        $poster = $this->fetchDriveThumbnailBytes($driveFileId, $preferredSize);
+
+        if ($poster === null) {
+            throw new RuntimeException('Drive has no thumbnail yet for file '.$driveFileId);
+        }
+
+        return $poster;
+    }
+
+    /**
+     * Open the original Drive file as a stream, forwarding an optional Range header.
+     *
+     * @return array{status: int, headers: array<string, string>, body: StreamInterface}
+     */
+    public function openOriginalStream(string $driveFileId, ?string $rangeHeader = null): array
+    {
+        $http = $this->drive->getClient()->authorize();
+        $headers = [];
+
+        if (filled($rangeHeader)) {
+            $headers['Range'] = $rangeHeader;
+        }
+
+        $response = $http->request(
+            'GET',
+            sprintf(
+                'https://www.googleapis.com/drive/v3/files/%s?alt=media&supportsAllDrives=true',
+                rawurlencode($driveFileId),
+            ),
+            [
+                'headers' => $headers,
+                'stream' => true,
+                'http_errors' => false,
+            ],
+        );
+
+        $forward = [];
+
+        foreach (['Content-Type', 'Content-Length', 'Content-Range', 'Accept-Ranges'] as $header) {
+            $value = $response->getHeaderLine($header);
+
+            if ($value !== '') {
+                $forward[$header] = $value;
+            }
+        }
+
+        return [
+            'status' => $response->getStatusCode(),
+            'headers' => $forward,
+            'body' => $response->getBody(),
+        ];
+    }
+
+    private function fetchDriveThumbnailBytes(string $driveFileId, int $preferredSize): ?string
+    {
         $file = $this->drive->files->get($driveFileId, [
             'fields' => 'id, mimeType, thumbnailLink',
             'supportsAllDrives' => true,
@@ -555,29 +626,31 @@ final class DriveSyncService
 
         $thumbnailLink = $file->getThumbnailLink();
 
-        if (filled($thumbnailLink)) {
-            $url = preg_replace('/=s\d+$/', '=s'.$preferredSize, (string) $thumbnailLink) ?? (string) $thumbnailLink;
-
-            try {
-                $http = $this->drive->getClient()->authorize();
-                $response = $http->request('GET', $url);
-
-                if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
-                    return (string) $response->getBody();
-                }
-
-                Log::warning('Drive thumbnailLink download failed; falling back to files.get alt=media', [
-                    'drive_file_id' => $driveFileId,
-                    'status' => $response->getStatusCode(),
-                ]);
-            } catch (\Throwable $e) {
-                Log::warning('Drive thumbnailLink download threw; falling back to files.get alt=media', [
-                    'drive_file_id' => $driveFileId,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+        if (blank($thumbnailLink)) {
+            return null;
         }
 
-        return $this->downloadOriginalBytes($driveFileId);
+        $url = preg_replace('/=s\d+$/', '=s'.$preferredSize, (string) $thumbnailLink) ?? (string) $thumbnailLink;
+
+        try {
+            $http = $this->drive->getClient()->authorize();
+            $response = $http->request('GET', $url);
+
+            if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) {
+                return (string) $response->getBody();
+            }
+
+            Log::warning('Drive thumbnailLink download failed', [
+                'drive_file_id' => $driveFileId,
+                'status' => $response->getStatusCode(),
+            ]);
+        } catch (\Throwable $e) {
+            Log::warning('Drive thumbnailLink download threw', [
+                'drive_file_id' => $driveFileId,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        return null;
     }
 }

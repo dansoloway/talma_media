@@ -14,7 +14,7 @@ class MediaSyncFullCommand extends Command
                             {--folder= : Override GOOGLE_DRIVE_FOLDER_ID}
                             {--no-thumbnails : Upsert index only; skip thumbnail jobs}';
 
-    protected $description = 'Walk the Drive folder tree, upsert media + folders, and queue 400px thumbnails';
+    protected $description = 'Walk the Drive folder tree, upsert media + folders, and queue 400px photo and video thumbnails';
 
     public function handle(DriveSyncService $driveSync): int
     {

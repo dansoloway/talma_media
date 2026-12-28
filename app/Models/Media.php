@@ -110,6 +110,23 @@ class Media extends Model
         return str_starts_with($this->mime_type, 'video/');
     }
 
+    public function canHaveThumbnail(): bool
+    {
+        return $this->isImage() || $this->isVideo();
+    }
+
+    /**
+     * Formats HTML5 video can usually play without transcoding.
+     */
+    public function isBrowserPlayable(): bool
+    {
+        return in_array($this->mime_type, [
+            'video/mp4',
+            'video/webm',
+            'video/quicktime',
+        ], true);
+    }
+
     /**
      * The date as precisely as we know it: a year when only the folder's year is
      * known, and "Added …" when all we have is the Drive upload date.

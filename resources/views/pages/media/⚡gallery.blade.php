@@ -738,7 +738,7 @@ new #[Title('Gallery')] class extends Component {
                     </button>
 
                     <button type="button" class="block w-full text-start" wire:click="openMedia({{ $item->id }})">
-                        <div class="aspect-square overflow-hidden bg-zinc-200 dark:bg-zinc-800">
+                        <div class="relative aspect-square overflow-hidden bg-zinc-200 dark:bg-zinc-800">
                             @if ($item->thumb_path)
                                 <img
                                     src="{{ route('media.thumbnail', $item) }}"
@@ -750,6 +750,15 @@ new #[Title('Gallery')] class extends Component {
                                 <div class="flex size-full items-center justify-center text-sm text-zinc-500">
                                     {{ $item->isVideo() ? __('Video') : __('No thumb') }}
                                 </div>
+                            @endif
+                            @if ($item->isVideo())
+                                <span class="pointer-events-none absolute inset-0 flex items-center justify-center">
+                                    <span class="flex size-10 items-center justify-center rounded-full bg-black/60 text-white shadow">
+                                        <svg viewBox="0 0 24 24" class="ms-0.5 size-5 fill-current" aria-hidden="true">
+                                            <path d="M8 5.14v13.72L19 12 8 5.14z" />
+                                        </svg>
+                                    </span>
+                                </span>
                             @endif
                         </div>
                         <div class="space-y-1.5 p-3">
@@ -843,7 +852,28 @@ new #[Title('Gallery')] class extends Component {
 
                 <div class="grid gap-4 lg:grid-cols-2">
                     <div class="overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-900">
-                        @if ($media->thumb_path)
+                        @if ($media->isVideo())
+                            <div wire:ignore wire:key="player-{{ $media->id }}">
+                                @if ($media->isBrowserPlayable())
+                                    <video
+                                        class="max-h-[28rem] w-full bg-black"
+                                        controls
+                                        playsinline
+                                        preload="metadata"
+                                        @if ($media->thumb_path) poster="{{ route('media.thumbnail', $media) }}" @endif
+                                    >
+                                        <source src="{{ route('media.stream', $media) }}" type="{{ $media->mime_type }}">
+                                    </video>
+                                @elseif ($media->thumb_path)
+                                    <img src="{{ route('media.thumbnail', $media) }}" alt="{{ $media->name }}" class="max-h-[28rem] w-full object-contain" />
+                                    <p class="p-3 text-sm text-zinc-500">{{ __('This format cannot play in the browser. Download it or open it in Drive.') }}</p>
+                                @else
+                                    <div class="flex aspect-video items-center justify-center p-4 text-center text-zinc-500">
+                                        {{ __('This format cannot play in the browser. Download it or open it in Drive.') }}
+                                    </div>
+                                @endif
+                            </div>
+                        @elseif ($media->thumb_path)
                             <img src="{{ route('media.thumbnail', $media) }}" alt="{{ $media->name }}" class="max-h-[28rem] w-full object-contain" />
                         @else
                             <div class="flex aspect-video items-center justify-center text-zinc-500">{{ __('No preview') }}</div>

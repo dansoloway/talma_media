@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\MediaDownloadController;
+use App\Http\Controllers\MediaStreamController;
 use App\Http\Controllers\MediaThumbnailController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -28,6 +29,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::livewire('admin', 'pages::admin.taxonomy')->name('admin');
 
     Route::get('media/{media}/thumbnail', MediaThumbnailController::class)->name('media.thumbnail');
+    Route::get('media/{media}/stream', MediaStreamController::class)->name('media.stream');
     Route::get('media/{media}/download', MediaDownloadController::class)->name('media.download');
 });
 

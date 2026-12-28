@@ -215,6 +215,39 @@ it('defaults to photos only and lets staff toggle videos or all media', function
         ->assertSee('clip.mp4');
 });
 
+it('plays browser-supported videos in the gallery detail panel', function () {
+    $user = User::factory()->create();
+    $media = Media::factory()->create([
+        'name' => 'clip.mp4',
+        'mime_type' => 'video/mp4',
+        'thumb_path' => 'clip.jpg',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test('pages::media.gallery')
+        ->set('mediaType', 'video')
+        ->call('openMedia', $media->id)
+        ->assertSeeHtml('<video')
+        ->assertSee(route('media.stream', $media), false)
+        ->assertSee(route('media.thumbnail', $media), false);
+});
+
+it('does not embed a player for video formats the browser cannot play', function () {
+    $user = User::factory()->create();
+    $media = Media::factory()->create([
+        'name' => 'clip.avi',
+        'mime_type' => 'video/x-msvideo',
+        'thumb_path' => 'clip.jpg',
+    ]);
+
+    Livewire::actingAs($user)
+        ->test('pages::media.gallery')
+        ->set('mediaType', 'video')
+        ->call('openMedia', $media->id)
+        ->assertDontSeeHtml('<video')
+        ->assertSee('This format cannot play in the browser. Download it or open it in Drive.');
+});
+
 it('hides filter tags that have no matching media', function () {
     $user = User::factory()->create();
     $photo = Media::factory()->create(['name' => 'alumni-photo.jpg', 'mime_type' => 'image/jpeg']);

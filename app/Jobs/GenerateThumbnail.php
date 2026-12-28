@@ -32,7 +32,7 @@ class GenerateThumbnail implements ShouldQueue
             return;
         }
 
-        if (! $media->isImage()) {
+        if (! $media->canHaveThumbnail()) {
             return;
         }
 
@@ -40,7 +40,9 @@ class GenerateThumbnail implements ShouldQueue
             return;
         }
 
-        $bytes = $driveSync->downloadThumbnailBytes($media->drive_file_id);
+        $bytes = $media->isVideo()
+            ? $driveSync->downloadPosterBytes($media->drive_file_id)
+            : $driveSync->downloadThumbnailBytes($media->drive_file_id);
         $maxWidth = (int) config('media.thumbnails.max_width', 400);
 
         $image = Image::decodeBinary($bytes)->scaleDown(width: $maxWidth);

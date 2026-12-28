@@ -85,6 +85,11 @@ it('upserts folders and media then dispatches thumbnail jobs', function () {
         ->and($media->folder?->program)->toBe('Summer Program');
 
     Queue::assertPushed(GenerateThumbnail::class, fn (GenerateThumbnail $job) => $job->mediaId === $media->id);
+
+    $videoMedia = Media::query()->where('drive_file_id', 'video-1')->first();
+
+    expect($videoMedia)->not->toBeNull();
+    Queue::assertPushed(GenerateThumbnail::class, fn (GenerateThumbnail $job) => $job->mediaId === $videoMedia->id);
 });
 
 it('inherits year and program from parent folders when subfolder omits them', function () {
