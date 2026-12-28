@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Concerns\ExplainsQueueProcessing;
 use App\Services\GoogleDrive\DriveSyncService;
 use Illuminate\Console\Command;
 use Throwable;
 
 class MediaSyncFullCommand extends Command
 {
+    use ExplainsQueueProcessing;
+
     protected $signature = 'media:sync-full
                             {--folder= : Override GOOGLE_DRIVE_FOLDER_ID}
                             {--no-thumbnails : Upsert index only; skip thumbnail jobs}';
@@ -47,7 +50,7 @@ class MediaSyncFullCommand extends Command
         $this->info('Full sync complete.');
 
         if ($dispatchThumbnails && $counts['thumbnails_dispatched'] > 0) {
-            $this->comment('Run `php artisan queue:work` to generate thumbnails.');
+            $this->commentOnQueueProcessing('generate thumbnails');
         }
 
         return self::SUCCESS;

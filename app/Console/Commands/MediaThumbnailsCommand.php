@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Concerns\ExplainsQueueProcessing;
 use App\Jobs\GenerateThumbnail;
 use App\Models\Media;
 use Illuminate\Console\Command;
 
 class MediaThumbnailsCommand extends Command
 {
+    use ExplainsQueueProcessing;
+
     protected $signature = 'media:thumbnails
                             {--limit= : Max number of jobs to queue}
                             {--videos : Only videos}
@@ -52,7 +55,7 @@ class MediaThumbnailsCommand extends Command
         $this->info('Queued '.$ids->count().' thumbnail job(s).');
 
         if ($ids->isNotEmpty()) {
-            $this->comment('Run `php artisan queue:work` to generate thumbnails.');
+            $this->commentOnQueueProcessing('generate thumbnails');
         }
 
         return self::SUCCESS;

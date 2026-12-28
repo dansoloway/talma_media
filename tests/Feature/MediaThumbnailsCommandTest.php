@@ -36,3 +36,22 @@ it('can queue thumbnails for videos only', function () {
     Queue::assertPushed(GenerateThumbnail::class, 1);
     Queue::assertPushed(GenerateThumbnail::class, fn (GenerateThumbnail $job): bool => $job->mediaId === $video->id);
 });
+
+it('suggests running queue:work when the queue has no managed workers', function () {
+    Queue::fake();
+    Media::factory()->create(['mime_type' => 'image/jpeg', 'thumb_path' => null]);
+
+    $this->artisan('media:thumbnails')
+        ->expectsOutput('Run `php artisan queue:work` to generate thumbnails.')
+        ->assertSuccessful();
+});
+
+it('says jobs run automatically on a Laravel Cloud managed queue', function () {
+    Queue::fake();
+    config(['queue.default' => 'cloud', 'queue.connections.cloud' => ['driver' => 'cloud']]);
+    Media::factory()->create(['mime_type' => 'image/jpeg', 'thumb_path' => null]);
+
+    $this->artisan('media:thumbnails')
+        ->expectsOutput('Laravel Cloud will generate thumbnails automatically. No need to run queue:work.')
+        ->assertSuccessful();
+});

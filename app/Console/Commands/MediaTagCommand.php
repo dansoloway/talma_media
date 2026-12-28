@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Concerns\ExplainsQueueProcessing;
 use App\Jobs\TagMedia;
 use App\Models\Media;
 use App\Models\MediaTag;
@@ -14,6 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class MediaTagCommand extends Command
 {
+    use ExplainsQueueProcessing;
+
     /**
      * Tune loop:
      *   1. Edit resources/ai-prompts/media-tagging/{version}.txt + bump MEDIA_AI_PROMPT_VERSION
@@ -75,7 +78,7 @@ class MediaTagCommand extends Command
         $this->info(($this->option('sync') ? 'Tagged' : 'Queued')." {$count} photo(s).");
 
         if (! $this->option('sync') && $count > 0) {
-            $this->comment('Run `php artisan queue:work` to process TagMedia jobs.');
+            $this->commentOnQueueProcessing('process TagMedia jobs');
         }
 
         return self::SUCCESS;
